@@ -7,10 +7,10 @@ import (
 )
 
 func main() {
-	// Initialize database
+	// Datenbank initialisieren
 	initDB()
 
-	// Start session cleanup goroutine
+	// Session-Bereinigung starten
 	go purgeExpiredSessions()
 
 	port := os.Getenv("PORT")
@@ -20,24 +20,27 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// Static files
+	// Statische Dateien
 	fs := http.FileServer(http.Dir("./static"))
 	mux.Handle("/", fs)
 
-	// Auth endpoints (no auth required)
+	// Auth-Endpunkte (keine Authentifizierung erforderlich)
 	mux.HandleFunc("/api/register", handleRegister)
 	mux.HandleFunc("/api/login", handleLogin)
 	mux.HandleFunc("/api/logout", handleLogout)
 
-	// Protected endpoints (auth required)
+	// Geschützte Endpunkte (Authentifizierung erforderlich)
 	mux.Handle("/api/me", requireAuth(http.HandlerFunc(handleMe)))
 	mux.Handle("/api/calendar", requireAuth(http.HandlerFunc(handleCalendar)))
 	mux.Handle("/api/signup", requireAuth(http.HandlerFunc(handleSignupRoute)))
+	mux.Handle("/api/signup/children", requireAuth(http.HandlerFunc(handleUpdateSignupChildren)))
 	mux.Handle("/api/insights", requireAuth(http.HandlerFunc(handleInsights)))
 	mux.Handle("/api/alerts", requireAuth(http.HandlerFunc(handleAlerts)))
+	mux.Handle("/api/children", requireAuth(http.HandlerFunc(handleChildren)))
+	mux.Handle("/api/children/all", requireAuth(http.HandlerFunc(handleAllChildren)))
 
-	log.Printf("Swim Taxi server starting on :%s", port)
+	log.Printf("Swim Taxi Server startet auf :%s", port)
 	if err := http.ListenAndServe(":"+port, mux); err != nil {
-		log.Fatalf("Server error: %v", err)
+		log.Fatalf("Serverfehler: %v", err)
 	}
 }

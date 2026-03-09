@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Swim Taxi — Login</title>
+  <title>Swim Taxi — Anmelden</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="auth-page">
@@ -12,29 +12,28 @@
       <div class="logo">
         <span class="logo-icon">🏊</span>
         <h1>Swim Taxi</h1>
-        <p class="subtitle">Organize your swim club driving service</p>
+        <p class="subtitle">Fahrdienst-Verwaltung für den Schwimmverein</p>
       </div>
 
       <form id="loginForm" class="auth-form">
-        <h2>Sign In</h2>
+        <h2>Anmelden</h2>
         <div id="loginError" class="alert alert-error hidden"></div>
         <div class="form-group">
-          <label for="username">Username</label>
-          <input type="text" id="username" name="username" autocomplete="username" placeholder="Enter your username" required />
+          <label for="username">Benutzername</label>
+          <input type="text" id="username" name="username" autocomplete="username" placeholder="Benutzername eingeben" required />
         </div>
         <div class="form-group">
-          <label for="password">Password</label>
-          <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Enter your password" required />
+          <label for="password">Passwort</label>
+          <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Passwort eingeben" required />
         </div>
-        <button type="submit" class="btn btn-primary btn-full" id="loginBtn">Sign In</button>
-        <p class="auth-link">Don't have an account? <a href="/register.html">Register here</a></p>
+        <button type="submit" class="btn btn-primary btn-full" id="loginBtn">Anmelden</button>
+        <p class="auth-link">Noch kein Konto? <a href="/register.html">Registrieren</a></p>
       </form>
     </div>
   </div>
 
   <script src="/js/app.js"></script>
   <script>
-    // Redirect if already logged in
     checkAuthRedirect('/calendar.html');
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -43,7 +42,7 @@
       const errorEl = document.getElementById('loginError');
       errorEl.classList.add('hidden');
       btn.disabled = true;
-      btn.textContent = 'Signing in…';
+      btn.textContent = 'Wird angemeldet…';
 
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
@@ -56,17 +55,17 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          errorEl.textContent = data.error || 'Login failed';
+          errorEl.textContent = data.error || 'Anmeldung fehlgeschlagen';
           errorEl.classList.remove('hidden');
         } else {
           window.location.href = '/calendar.html';
         }
       } catch (err) {
-        errorEl.textContent = 'Network error. Please try again.';
+        errorEl.textContent = 'Netzwerkfehler. Bitte erneut versuchen.';
         errorEl.classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Sign In';
+        btn.textContent = 'Anmelden';
       }
     });
   </script>

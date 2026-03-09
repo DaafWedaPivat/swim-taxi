@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swim Taxi — Meine Kinder</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="logo-icon">🏊</span>
+      <span>Swim Taxi</span>
+    </div>
+    <div class="nav-links">
+      <a href="/calendar.html" class="nav-link">Kalender</a>
+      <a href="/insights.html" class="nav-link">Einsichten</a>
+      <a href="/kinder.html" class="nav-link active">Meine Kinder</a>
+    </div>
+    <div class="nav-user">
+      <span id="navUserName" class="nav-username"></span>
+      <button id="logoutBtn" class="btn btn-outline btn-sm">Abmelden</button>
+    </div>
+  </nav>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h2>👦 Meine Kinder</h2>
+      <p class="page-subtitle">Kinder verwalten — werden automatisch bei der Fahrdienst-Anmeldung ausgewählt</p>
+    </div>
+
+    <!-- Kind hinzufügen -->
+    <div class="children-add-card">
+      <h3>Kind hinzufügen</h3>
+      <div id="addChildError" class="alert alert-error hidden"></div>
+      <div id="addChildSuccess" class="alert alert-success hidden"></div>
+      <form id="addChildForm" class="add-child-form">
+        <div class="add-child-row">
+          <input type="text" id="childName" placeholder="Vorname des Kindes" maxlength="100" required class="child-name-input" />
+          <button type="submit" class="btn btn-primary" id="addChildBtn">Kind hinzufügen</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Meine Kinder Liste -->
+    <div class="children-section">
+      <h3>Meine Kinder</h3>
+      <div id="childrenLoading" class="loading">Kinder werden geladen…</div>
+      <div id="childrenList" class="children-list hidden"></div>
+      <div id="childrenEmpty" class="empty-state hidden">Noch keine Kinder eingetragen.</div>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    requireAuth();
+
+    let currentUserID = null;
+
+    async function init() {
+      const user = await fetchCurrentUser();
+      if (!user) return;
+      currentUserID = user.id;
+      document.getElementById('navUserName').textContent = user.displayname;
+      await loadChildren();
+    }
+
+    async function loadChildren() {
+      document.getElementById('childrenLoading').classList.remove('hidden');
+      document.getElementById('childrenList').classList.add('hidden');
+      document.getElementById('childrenEmpty').classList.add('hidden');
+
+      try {
+        const res = await fetch('/api/children');
+        if (res.status === 401) { window.location.href = '/index.html'; return; }
+        const children = await res.json() || [];
+
+        document.getElementById('childrenLoading').classList.add('hidden');
+
+        if (!children || children.length === 0) {
+          document.getElementById('childrenEmpty').classList.remove('hidden');
+          return;
+        }
+
+        const list = document.getElementById('childrenList');
+        list.innerHTML = '';
+        children.forEach(child => {
+          const item = document.createElement('div');
+          item.className = 'child-item';
+          item.innerHTML = `
+            <span class="child-item-name">👦 ${escapeHTML(child.name)}</span>
+            <button class="btn btn-danger btn-sm remove-child-btn" data-child-id="${child.id}">Entfernen</button>
+          `;
+          list.appendChild(item);
+        });
+
+        list.querySelectorAll('.remove-child-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            const childID = parseInt(btn.dataset.childId);
+            if (!confirm('Kind wirklich entfernen?')) return;
+            btn.disabled = true;
+            btn.textContent = 'Wird entfernt…';
+            try {
+              const res = await fetch('/api/children', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ child_id: childID })
+              });
+              if (res.ok) {
+                await loadChildren();
+              } else {
+                const data = await res.json();
+                alert(data.error || 'Fehler beim Entfernen');
+                btn.disabled = false;
+                btn.textContent = 'Entfernen';
+              }
+            } catch {
+              alert('Netzwerkfehler');
+              btn.disabled = false;
+              btn.textContent = 'Entfernen';
+            }
+          });
+        });
+
+        list.classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('childrenLoading').textContent = 'Kinder konnten nicht geladen werden.';
+      }
+    }
+
+    document.getElementById('addChildForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('addChildBtn');
+      const errorEl = document.getElementById('addChildError');
+      const successEl = document.getElementById('addChildSuccess');
+      errorEl.classList.add('hidden');
+      successEl.classList.add('hidden');
+
+      const name = document.getElementById('childName').value.trim();
+      if (!name) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Wird hinzugefügt…';
+
+      try {
+        const res = await fetch('/api/children', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errorEl.textContent = data.error || 'Fehler beim Hinzufügen';
+          errorEl.classList.remove('hidden');
+        } else {
+          document.getElementById('childName').value = '';
+          successEl.textContent = `${escapeHTML(data.name)} wurde hinzugefügt!`;
+          successEl.classList.remove('hidden');
+          setTimeout(() => successEl.classList.add('hidden'), 3000);
+          await loadChildren();
+        }
+      } catch (err) {
+        errorEl.textContent = 'Netzwerkfehler. Bitte erneut versuchen.';
+        errorEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Kind hinzufügen';
+      }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', logout);
+    init();
+  </script>
+</body>
+</html>
