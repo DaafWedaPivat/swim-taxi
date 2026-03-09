@@ -1,0 +1,40 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: swimtaxi
+      POSTGRES_PASSWORD: swimtaxi
+      POSTGRES_DB: swimtaxi
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swimtaxi -d swimtaxi"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: swimtaxi
+      DB_PASSWORD: swimtaxi
+      DB_NAME: swimtaxi
+      PORT: 8080
+      # Set COOKIE_SECURE=true when running behind HTTPS in production
+      COOKIE_SECURE: "false"
+
+volumes:
+  pgdata:

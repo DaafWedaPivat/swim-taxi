@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swim Taxi — Insights</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Nav -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="logo-icon">🏊</span>
+      <span>Swim Taxi</span>
+    </div>
+    <div class="nav-links">
+      <a href="/calendar.html" class="nav-link">Calendar</a>
+      <a href="/insights.html" class="nav-link active">Insights</a>
+    </div>
+    <div class="nav-user">
+      <span id="navUserName" class="nav-username"></span>
+      <button id="logoutBtn" class="btn btn-outline btn-sm">Logout</button>
+    </div>
+  </nav>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h2>Driving Insights</h2>
+      <p class="page-subtitle">See how many times each parent has driven this season</p>
+    </div>
+
+    <div id="insightsLoading" class="loading">Loading insights…</div>
+    <div id="insightsContent" class="hidden">
+      <!-- Summary cards -->
+      <div id="summaryCards" class="summary-cards"></div>
+
+      <!-- Leaderboard table -->
+      <div class="insights-card">
+        <h3 class="insights-title">🏆 Leaderboard</h3>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Parent</th>
+              <th>Drives</th>
+              <th>Bar</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="insightsEmpty" class="empty-state hidden">No data available yet.</div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    requireAuth();
+
+    async function init() {
+      const user = await fetchCurrentUser();
+      if (!user) return;
+      document.getElementById('navUserName').textContent = user.displayname;
+      await loadInsights(user.id);
+    }
+
+    async function loadInsights(currentUserID) {
+      try {
+        const res = await fetch('/api/insights');
+        if (res.status === 401) { window.location.href = '/index.html'; return; }
+        const data = await res.json();
+
+        document.getElementById('insightsLoading').classList.add('hidden');
+
+        if (!data || data.length === 0) {
+          document.getElementById('insightsEmpty').classList.remove('hidden');
+          return;
+        }
+
+        const maxDrives = Math.max(...data.map(r => r.drive_count), 1);
+        const totalDrives = data.reduce((sum, r) => sum + r.drive_count, 0);
+        const myRow = data.find(r => r.user_id === currentUserID);
+
+        // Summary cards
+        const summaryEl = document.getElementById('summaryCards');
+        summaryEl.innerHTML = `
+          <div class="summary-card">
+            <div class="summary-value">${data.length}</div>
+            <div class="summary-label">Registered Parents</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-value">${totalDrives}</div>
+            <div class="summary-label">Total Drives</div>
+          </div>
+          <div class="summary-card highlight">
+            <div class="summary-value">${myRow ? myRow.drive_count : 0}</div>
+            <div class="summary-label">Your Drives</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-value">${data[0] ? escapeHTML(data[0].displayname) : '—'}</div>
+            <div class="summary-label">Top Driver</div>
+          </div>
+        `;
+
+        // Leaderboard
+        const tbody = document.getElementById('leaderboardBody');
+        tbody.innerHTML = '';
+        data.forEach((row, i) => {
+          const pct = maxDrives > 0 ? Math.round((row.drive_count / maxDrives) * 100) : 0;
+          const isMe = row.user_id === currentUserID;
+          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
+          const tr = document.createElement('tr');
+          if (isMe) tr.classList.add('row-me');
+          tr.innerHTML = `
+            <td class="rank-col">${medal}</td>
+            <td class="name-col">${escapeHTML(row.displayname)}${isMe ? ' <span class="you-badge">you</span>' : ''}</td>
+            <td class="drives-col">${row.drive_count}</td>
+            <td class="bar-col">
+              <div class="progress-bar-wrap">
+                <div class="progress-bar" style="width: ${pct}%"></div>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        document.getElementById('insightsContent').classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('insightsLoading').textContent = 'Failed to load insights.';
+      }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', logout);
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Compiled binary
+swim-taxi
+swim-taxi.exe
+
+# Go test/build artifacts
+*.test
+*.out
+
+# Environment files
+.env
+.env.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor directories
+.idea/
+.vscode/
+*.swp
+*.swo
