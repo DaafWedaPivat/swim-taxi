@@ -33,6 +33,8 @@ services:
       DB_PASSWORD: swimtaxi
       DB_NAME: swimtaxi
       PORT: 8080
+      # Set COOKIE_SECURE=true when running behind HTTPS in production
+      COOKIE_SECURE: "false"
 
 volumes:
   pgdata:
