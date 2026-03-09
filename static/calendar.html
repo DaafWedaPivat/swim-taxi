@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swim Taxi — Calendar</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Alert Banner -->
+  <div id="alertBanner" class="alert-banner hidden">
+    <div class="alert-banner-content">
+      <span class="alert-banner-icon">⚠️</span>
+      <span id="alertBannerText"></span>
+      <button id="alertBannerClose" class="alert-banner-close" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Nav -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="logo-icon">🏊</span>
+      <span>Swim Taxi</span>
+    </div>
+    <div class="nav-links">
+      <a href="/calendar.html" class="nav-link active">Calendar</a>
+      <a href="/insights.html" class="nav-link">Insights</a>
+    </div>
+    <div class="nav-user">
+      <span id="navUserName" class="nav-username"></span>
+      <button id="logoutBtn" class="btn btn-outline btn-sm">Logout</button>
+    </div>
+  </nav>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h2>Driving Calendar</h2>
+      <p class="page-subtitle">Sign up to drive children to the pool every Monday</p>
+    </div>
+
+    <!-- Month navigation -->
+    <div class="calendar-controls">
+      <button id="prevMonth" class="btn btn-outline btn-icon" aria-label="Previous month">&#8249;</button>
+      <div class="month-picker-wrap">
+        <input type="month" id="monthPicker" class="month-picker" aria-label="Select month" />
+        <span id="currentMonthLabel" class="current-month-label"></span>
+      </div>
+      <button id="nextMonth" class="btn btn-outline btn-icon" aria-label="Next month">&#8250;</button>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend">
+      <span class="legend-item"><span class="dot dot-green"></span> Full (2/2)</span>
+      <span class="legend-item"><span class="dot dot-yellow"></span> Partial (1/2)</span>
+      <span class="legend-item"><span class="dot dot-red"></span> Empty (0/2)</span>
+    </div>
+
+    <!-- Calendar Grid -->
+    <div id="calendarLoading" class="loading">Loading calendar…</div>
+    <div id="calendarGrid" class="calendar-grid hidden"></div>
+    <div id="calendarEmpty" class="empty-state hidden">No Mondays found for this month.</div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    requireAuth();
+
+    let currentYear, currentMonth;
+    let currentUserID = null;
+
+    async function init() {
+      const user = await fetchCurrentUser();
+      if (!user) return;
+      currentUserID = user.id;
+      document.getElementById('navUserName').textContent = user.displayname;
+
+      // Set to current month
+      const now = new Date();
+      currentYear = now.getFullYear();
+      currentMonth = now.getMonth() + 1;
+      updateMonthPicker();
+      await loadCalendar();
+      await loadAlerts();
+    }
+
+    function updateMonthPicker() {
+      const pad = (n) => String(n).padStart(2, '0');
+      const monthStr = `${currentYear}-${pad(currentMonth)}`;
+      document.getElementById('monthPicker').value = monthStr;
+      const label = new Date(currentYear, currentMonth - 1, 1)
+        .toLocaleString('default', { month: 'long', year: 'numeric' });
+      document.getElementById('currentMonthLabel').textContent = label;
+    }
+
+    async function loadCalendar() {
+      const pad = (n) => String(n).padStart(2, '0');
+      const monthStr = `${currentYear}-${pad(currentMonth)}`;
+
+      document.getElementById('calendarLoading').classList.remove('hidden');
+      document.getElementById('calendarGrid').classList.add('hidden');
+      document.getElementById('calendarEmpty').classList.add('hidden');
+
+      try {
+        const res = await fetch(`/api/calendar?month=${monthStr}`);
+        if (res.status === 401) { window.location.href = '/index.html'; return; }
+        const days = await res.json();
+
+        const grid = document.getElementById('calendarGrid');
+        grid.innerHTML = '';
+
+        if (!days || days.length === 0) {
+          document.getElementById('calendarEmpty').classList.remove('hidden');
+          document.getElementById('calendarLoading').classList.add('hidden');
+          return;
+        }
+
+        days.forEach(day => {
+          const card = createDayCard(day);
+          grid.appendChild(card);
+        });
+
+        document.getElementById('calendarLoading').classList.add('hidden');
+        grid.classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('calendarLoading').textContent = 'Failed to load calendar.';
+      }
+    }
+
+    function createDayCard(day) {
+      const card = document.createElement('div');
+      const count = day.driver_count;
+      let statusClass = 'status-red';
+      let statusText = '0/2 drivers needed';
+      if (count >= 2) { statusClass = 'status-green'; statusText = '2/2 Full'; }
+      else if (count === 1) { statusClass = 'status-yellow'; statusText = '1/2 Need one more'; }
+
+      card.className = `calendar-card ${statusClass}`;
+
+      const date = new Date(day.date + 'T00:00:00');
+      const dayName = date.toLocaleString('default', { weekday: 'long' });
+      const dateLabel = date.toLocaleString('default', { day: 'numeric', month: 'long', year: 'numeric' });
+
+      const driversHTML = day.drivers && day.drivers.length > 0
+        ? day.drivers.map(d => `<span class="driver-chip${d.user_id === currentUserID ? ' me' : ''}">${escapeHTML(d.displayname)}${d.user_id === currentUserID ? ' (you)' : ''}</span>`).join('')
+        : '<span class="no-drivers">No drivers yet</span>';
+
+      card.innerHTML = `
+        <div class="card-header">
+          <div class="card-date">
+            <span class="card-day-name">${dayName}</span>
+            <span class="card-date-label">${dateLabel}</span>
+          </div>
+          <div class="card-status-badge ${statusClass}">${count}/2</div>
+        </div>
+        <div class="card-drivers">${driversHTML}</div>
+        <div class="card-footer">
+          <div class="status-text">${statusText}</div>
+          ${renderActionButton(day)}
+        </div>
+      `;
+
+      const btn = card.querySelector('.signup-btn');
+      if (btn) {
+        btn.addEventListener('click', () => handleSignup(day, card));
+      }
+      const removeBtn = card.querySelector('.remove-btn');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', () => handleRemove(day, card));
+      }
+
+      return card;
+    }
+
+    function renderActionButton(day) {
+      if (day.signed_up) {
+        return `<button class="btn btn-danger btn-sm remove-btn" data-date-id="${day.date_id}">Remove me</button>`;
+      }
+      if (day.driver_count >= 2) {
+        return `<button class="btn btn-disabled btn-sm" disabled>Full</button>`;
+      }
+      return `<button class="btn btn-primary btn-sm signup-btn" data-date-id="${day.date_id}">Sign up</button>`;
+    }
+
+    async function handleSignup(day, card) {
+      const btn = card.querySelector('.signup-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Signing up…'; }
+      try {
+        const res = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ driving_date_id: day.date_id })
+        });
+        if (res.ok) {
+          await loadCalendar();
+          await loadAlerts();
+        } else {
+          const data = await res.json();
+          alert(data.error || 'Failed to sign up');
+          if (btn) { btn.disabled = false; btn.textContent = 'Sign up'; }
+        }
+      } catch {
+        alert('Network error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Sign up'; }
+      }
+    }
+
+    async function handleRemove(day, card) {
+      const btn = card.querySelector('.remove-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Removing…'; }
+      try {
+        const res = await fetch('/api/signup', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ driving_date_id: day.date_id })
+        });
+        if (res.ok) {
+          await loadCalendar();
+          await loadAlerts();
+        } else {
+          const data = await res.json();
+          alert(data.error || 'Failed to remove signup');
+          if (btn) { btn.disabled = false; btn.textContent = 'Remove me'; }
+        }
+      } catch {
+        alert('Network error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Remove me'; }
+      }
+    }
+
+    async function loadAlerts() {
+      try {
+        const res = await fetch('/api/alerts');
+        if (!res.ok) return;
+        const alerts = await res.json();
+        const banner = document.getElementById('alertBanner');
+        const bannerText = document.getElementById('alertBannerText');
+        if (alerts && alerts.length > 0) {
+          const dates = alerts.map(a => {
+            const d = new Date(a.date + 'T00:00:00');
+            return d.toLocaleString('default', { day: 'numeric', month: 'short' });
+          });
+          bannerText.textContent = `⚠️ ${alerts.length} upcoming Monday${alerts.length > 1 ? 's' : ''} need${alerts.length === 1 ? 's' : ''} drivers: ${dates.join(', ')}`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      } catch {}
+    }
+
+    // Navigation
+    document.getElementById('prevMonth').addEventListener('click', () => {
+      currentMonth--;
+      if (currentMonth < 1) { currentMonth = 12; currentYear--; }
+      updateMonthPicker();
+      loadCalendar();
+    });
+
+    document.getElementById('nextMonth').addEventListener('click', () => {
+      currentMonth++;
+      if (currentMonth > 12) { currentMonth = 1; currentYear++; }
+      updateMonthPicker();
+      loadCalendar();
+    });
+
+    document.getElementById('monthPicker').addEventListener('change', (e) => {
+      const [y, m] = e.target.value.split('-').map(Number);
+      currentYear = y;
+      currentMonth = m;
+      updateMonthPicker();
+      loadCalendar();
+    });
+
+    document.getElementById('alertBannerClose').addEventListener('click', () => {
+      document.getElementById('alertBanner').classList.add('hidden');
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', logout);
+
+    init();
+  </script>
+</body>
+</html>
