@@ -26,8 +26,16 @@
 
   <main class="main-content">
     <div class="page-header">
-      <h2>Einsichten</h2>
-      <p class="page-subtitle">Fahrdienst-Statistik — wie oft hat jedes Elternteil gefahren</p>
+      <h2>📊 Fahrdienst-Statistik</h2>
+      <p class="page-subtitle" id="insightsSubtitle">Schuljahr wird geladen…</p>
+    </div>
+
+    <!-- Schuljahr-Auswahl -->
+    <div class="school-year-selector" id="schoolYearSelector">
+      <label for="schoolYearSelect">Schuljahr:</label>
+      <select id="schoolYearSelect" class="form-select">
+        <option value="">Aktuelles Schuljahr</option>
+      </select>
     </div>
 
     <div id="insightsLoading" class="loading">Einsichten werden geladen…</div>
@@ -52,24 +60,47 @@
       </div>
     </div>
     <div id="insightsEmpty" class="empty-state hidden">Noch keine Daten vorhanden.</div>
+
+    <!-- Historische Schuljahre -->
+    <div id="historicalSection" class="historical-section hidden">
+      <h3 class="insights-title">📚 Vergangene Schuljahre</h3>
+      <div id="historicalContent"></div>
+    </div>
   </main>
 
   <script src="/js/app.js"></script>
   <script>
     requireAuth();
 
+    let currentUserID = null;
+    let currentSchoolYear = '';
+
     async function init() {
       const user = await fetchCurrentUser();
       if (!user) return;
+      currentUserID = user.id;
       document.getElementById('navUserName').textContent = user.displayname;
-      await loadInsights(user.id);
+      await loadInsights();
+      await loadHistoricalSchoolYears();
     }
 
-    async function loadInsights(currentUserID) {
+    async function loadInsights(schuljahr) {
+      document.getElementById('insightsLoading').classList.remove('hidden');
+      document.getElementById('insightsContent').classList.add('hidden');
+      document.getElementById('insightsEmpty').classList.add('hidden');
+
       try {
-        const res = await fetch('/api/insights');
+        const url = schuljahr ? `/api/insights?schuljahr=${encodeURIComponent(schuljahr)}` : '/api/insights';
+        const res = await fetch(url);
         if (res.status === 401) { window.location.href = '/index.html'; return; }
-        const data = await res.json();
+        const result = await res.json();
+
+        const syName = result.school_year || '';
+        const data = result.insights || [];
+        currentSchoolYear = syName;
+
+        document.getElementById('insightsSubtitle').textContent =
+          `Schuljahr ${syName} — wie oft hat jedes Elternteil gefahren`;
 
         document.getElementById('insightsLoading').classList.add('hidden');
 
@@ -128,6 +159,59 @@
         document.getElementById('insightsLoading').textContent = 'Einsichten konnten nicht geladen werden.';
       }
     }
+
+    async function loadHistoricalSchoolYears() {
+      try {
+        const res = await fetch('/api/insights/history');
+        if (!res.ok) return;
+        const history = await res.json() || [];
+        // Populate school year dropdown
+        const select = document.getElementById('schoolYearSelect');
+        history.forEach(sy => {
+          const opt = document.createElement('option');
+          opt.value = sy.school_year;
+          opt.textContent = `Schuljahr ${sy.school_year}`;
+          select.appendChild(opt);
+        });
+
+        // Show historical section if data exists
+        if (history.length > 0) {
+          const section = document.getElementById('historicalSection');
+          section.classList.remove('hidden');
+          const container = document.getElementById('historicalContent');
+          container.innerHTML = history.map(sy => {
+            const rows = (sy.insights || []).filter(r => r.drive_count > 0);
+            if (rows.length === 0) return '';
+            const maxD = Math.max(...rows.map(r => r.drive_count), 1);
+            return `<details class="historical-year">
+              <summary>📅 Schuljahr ${escapeHTML(sy.school_year)} (${escapeHTML(sy.start_date)} – ${escapeHTML(sy.end_date)})</summary>
+              <table class="leaderboard-table">
+                <thead><tr><th>#</th><th>Name</th><th>Fahrten</th><th>Balken</th></tr></thead>
+                <tbody>
+                  ${rows.map((r, i) => {
+                    const pct = Math.round((r.drive_count / maxD) * 100);
+                    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}`;
+                    return `<tr>
+                      <td>${medal}</td>
+                      <td>${escapeHTML(r.displayname)}</td>
+                      <td>${r.drive_count}</td>
+                      <td><div class="progress-bar-wrap"><div class="progress-bar" style="width:${pct}%"></div></div></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </details>`;
+          }).join('');
+        }
+      } catch (err) {
+        console.error('Historische Schuljahre konnten nicht geladen werden:', err);
+      }
+    }
+
+    document.getElementById('schoolYearSelect').addEventListener('change', (e) => {
+      const val = e.target.value;
+      loadInsights(val || undefined);
+    });
 
     document.getElementById('logoutBtn').addEventListener('click', logout);
     init();

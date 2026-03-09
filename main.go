@@ -35,7 +35,9 @@ func main() {
 	mux.Handle("/api/signup", requireAuth(http.HandlerFunc(handleSignupRoute)))
 	mux.Handle("/api/signup/children", requireAuth(http.HandlerFunc(handleUpdateSignupChildren)))
 	mux.Handle("/api/insights", requireAuth(http.HandlerFunc(handleInsights)))
+	mux.Handle("/api/insights/history", requireAuth(http.HandlerFunc(handleInsightsHistory)))
 	mux.Handle("/api/alerts", requireAuth(http.HandlerFunc(handleAlerts)))
+	mux.Handle("/api/chat", requireAuth(http.HandlerFunc(handleChat)))
 	mux.Handle("/api/children", requireAuth(http.HandlerFunc(handleChildren)))
 	mux.Handle("/api/children/all", requireAuth(http.HandlerFunc(handleAllChildren)))
 

@@ -329,13 +329,32 @@ jsonError(w, http.StatusMethodNotAllowed, fmt.Sprintf("Methode %s nicht erlaubt"
 }
 }
 
-// GET /api/insights
+// GET /api/insights?schuljahr=2025/2026
 func handleInsights(w http.ResponseWriter, r *http.Request) {
 if r.Method != http.MethodGet {
 jsonError(w, http.StatusMethodNotAllowed, "Methode nicht erlaubt")
 return
 }
-insights, err := getInsights()
+
+var insights []InsightRow
+var err error
+var syName string
+
+schuljahr := r.URL.Query().Get("schuljahr")
+if schuljahr != "" {
+sy, ok := getSchoolYearByName(schuljahr)
+if !ok {
+jsonError(w, http.StatusBadRequest, "Ungültiges Schuljahr-Format (erwartet z.B. 2025/2026)")
+return
+}
+syName = sy.Name
+insights, err = getInsightsForPeriod(sy.StartDate, sy.EndDate)
+} else {
+sy := getCurrentSchoolYear()
+syName = sy.Name
+insights, err = getInsights()
+}
+
 if err != nil {
 log.Printf("Einsichtenfehler: %v", err)
 jsonError(w, http.StatusInternalServerError, "Einsichten konnten nicht geladen werden")
@@ -344,7 +363,85 @@ return
 if insights == nil {
 insights = []InsightRow{}
 }
-jsonResponse(w, http.StatusOK, insights)
+jsonResponse(w, http.StatusOK, map[string]interface{}{
+"school_year": syName,
+"insights":    insights,
+})
+}
+
+// GET /api/insights/history
+func handleInsightsHistory(w http.ResponseWriter, r *http.Request) {
+if r.Method != http.MethodGet {
+jsonError(w, http.StatusMethodNotAllowed, "Methode nicht erlaubt")
+return
+}
+history, err := getHistoricalInsights()
+if err != nil {
+log.Printf("Historische Einsichtenfehler: %v", err)
+jsonError(w, http.StatusInternalServerError, "Historische Einsichten konnten nicht geladen werden")
+return
+}
+if history == nil {
+history = []SchoolYearInsights{}
+}
+jsonResponse(w, http.StatusOK, history)
+}
+
+// handleChat verarbeitet GET und POST für /api/chat
+func handleChat(w http.ResponseWriter, r *http.Request) {
+switch r.Method {
+case http.MethodGet:
+limitStr := r.URL.Query().Get("limit")
+limit := 50
+if limitStr != "" {
+if l, err := strconv.Atoi(limitStr); err == nil && l > 0 && l <= 100 {
+limit = l
+}
+}
+messages, err := getChatMessages(limit)
+if err != nil {
+log.Printf("Chat-Ladefehler: %v", err)
+jsonError(w, http.StatusInternalServerError, "Nachrichten konnten nicht geladen werden")
+return
+}
+if messages == nil {
+messages = []ChatMessage{}
+}
+jsonResponse(w, http.StatusOK, messages)
+
+case http.MethodPost:
+userID, ok := getUserIDFromContext(r)
+if !ok {
+jsonError(w, http.StatusUnauthorized, "Nicht autorisiert")
+return
+}
+var req struct {
+Message string `json:"message"`
+}
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+jsonError(w, http.StatusBadRequest, "Ungültiger Anfrage-Body")
+return
+}
+req.Message = strings.TrimSpace(req.Message)
+if req.Message == "" {
+jsonError(w, http.StatusBadRequest, "Nachricht darf nicht leer sein")
+return
+}
+if len(req.Message) > 1000 {
+jsonError(w, http.StatusBadRequest, "Nachricht zu lang (max. 1000 Zeichen)")
+return
+}
+msg, err := addChatMessage(userID, req.Message)
+if err != nil {
+log.Printf("Chat-Sendefehler: %v", err)
+jsonError(w, http.StatusInternalServerError, "Nachricht konnte nicht gespeichert werden")
+return
+}
+jsonResponse(w, http.StatusCreated, msg)
+
+default:
+jsonError(w, http.StatusMethodNotAllowed, fmt.Sprintf("Methode %s nicht erlaubt", r.Method))
+}
 }
 
 // GET /api/alerts

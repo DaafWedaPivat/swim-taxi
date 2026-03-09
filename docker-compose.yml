@@ -1,17 +1,18 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: mariadb:11
     restart: unless-stopped
     environment:
-      POSTGRES_USER: swimtaxi
-      POSTGRES_PASSWORD: swimtaxi
-      POSTGRES_DB: swimtaxi
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: swimtaxi
+      MYSQL_USER: swimtaxi
+      MYSQL_PASSWORD: swimtaxi
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - dbdata:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U swimtaxi -d swimtaxi"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -28,12 +29,11 @@ services:
       - "8080:8080"
     environment:
       DB_HOST: db
-      DB_PORT: 5432
+      DB_PORT: 3306
       DB_USER: swimtaxi
       DB_PASSWORD: swimtaxi
       DB_NAME: swimtaxi
       PORT: 8080
-      # Set COOKIE_SECURE=true when running behind HTTPS in production
       COOKIE_SECURE: "false"
     networks:
       - swimtaxi-net
@@ -43,4 +43,4 @@ networks:
     driver: bridge
 
 volumes:
-  pgdata:
+  dbdata:
