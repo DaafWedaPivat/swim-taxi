@@ -126,6 +126,7 @@
       await loadCalendar();
       await loadAlerts();
       await loadAllChildren();
+      await loadChat();
     }
 
     async function loadAllChildren() {
@@ -408,6 +409,88 @@
     document.getElementById('logoutBtn').addEventListener('click', logout);
 
     init();
+  </script>
+
+  <!-- Eltern-Chat -->
+  <section class="main-content chat-container">
+    <h3>💬 Eltern-Chat</h3>
+    <p class="page-subtitle">Interner Austausch für Fahrdienst-Absprachen</p>
+    <div id="chatMessages" class="chat-messages">
+      <p class="loading-text">Nachrichten werden geladen…</p>
+    </div>
+    <div class="chat-input-row">
+      <input type="text" id="chatInput" class="chat-input" placeholder="Nachricht eingeben…" maxlength="1000" />
+      <button id="chatSendBtn" class="btn btn-primary">Senden</button>
+      <button id="chatRefreshBtn" class="btn btn-outline btn-sm" title="Aktualisieren">🔄</button>
+    </div>
+  </section>
+
+  <script>
+    let chatRefreshTimer = null;
+
+    async function loadChat() {
+      try {
+        const res = await fetch('/api/chat?limit=50');
+        if (!res.ok) return;
+        const messages = await res.json() || [];
+        const container = document.getElementById('chatMessages');
+        if (messages.length === 0) {
+          container.innerHTML = '<p class="chat-empty">Noch keine Nachrichten. Schreib die erste!</p>';
+          return;
+        }
+        // Reverse so oldest first
+        const reversed = [...messages].reverse();
+        container.innerHTML = reversed.map(m => {
+          const ts = new Date(m.created_at);
+          const pad = n => String(n).padStart(2, '0');
+          const dateStr = `${pad(ts.getDate())}.${pad(ts.getMonth()+1)}.${ts.getFullYear()} ${pad(ts.getHours())}:${pad(ts.getMinutes())}`;
+          return `<div class="chat-message">
+            <span class="chat-timestamp">[${dateStr}]</span>
+            <span class="chat-username">${escapeHTML(m.displayname)}</span>:
+            <span class="chat-text">${escapeHTML(m.message)}</span>
+          </div>`;
+        }).join('');
+        container.scrollTop = container.scrollHeight;
+      } catch (err) {
+        console.error('Chat-Nachrichten konnten nicht geladen werden:', err);
+      }
+    }
+
+    document.getElementById('chatSendBtn').addEventListener('click', async () => {
+      const input = document.getElementById('chatInput');
+      const msg = input.value.trim();
+      if (!msg) return;
+      const btn = document.getElementById('chatSendBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg })
+        });
+        if (res.ok) {
+          input.value = '';
+          await loadChat();
+        } else {
+          const data = await res.json();
+          alert(data.error || 'Fehler beim Senden');
+        }
+      } catch {
+        alert('Netzwerkfehler');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('chatInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('chatSendBtn').click();
+    });
+
+    document.getElementById('chatRefreshBtn').addEventListener('click', () => loadChat());
+
+    // Auto-Refresh alle 30 Sekunden; Timer bei Seitenentladung aufräumen
+    chatRefreshTimer = setInterval(loadChat, 30000);
+    window.addEventListener('beforeunload', () => clearInterval(chatRefreshTimer));
   </script>
 </body>
 </html>
