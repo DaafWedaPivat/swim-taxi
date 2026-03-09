@@ -1,10 +1,10 @@
 // =============================================
 // Swim Taxi — Frontend JavaScript
-// Shared utilities used across all pages
+// Gemeinsame Hilfsfunktionen für alle Seiten
 // =============================================
 
 /**
- * Escape HTML special characters to prevent XSS
+ * HTML-Sonderzeichen escapen (XSS-Schutz)
  */
 function escapeHTML(str) {
   if (!str) return '';
@@ -17,8 +17,8 @@ function escapeHTML(str) {
 }
 
 /**
- * Fetch the current logged-in user.
- * Returns user object or null if not authenticated.
+ * Aktuell angemeldeten Benutzer abrufen.
+ * Gibt Benutzerobjekt oder null zurück, wenn nicht angemeldet.
  */
 async function fetchCurrentUser() {
   try {
@@ -30,23 +30,22 @@ async function fetchCurrentUser() {
     if (!res.ok) return null;
     return await res.json();
   } catch (err) {
-    console.error('fetchCurrentUser error:', err);
+    console.error('fetchCurrentUser Fehler:', err);
     return null;
   }
 }
 
 /**
- * Require authentication — redirect to login if not authenticated.
- * Call at the top of any protected page's script.
+ * Authentifizierung erforderlich — weiterleiten zur Anmeldeseite, falls nicht angemeldet.
+ * Am Anfang jeder geschützten Seite aufrufen.
  */
 function requireAuth() {
-  // The actual check is done via fetchCurrentUser() inside init()
-  // This function exists as a hook for future enhancements
+  // Die eigentliche Prüfung erfolgt via fetchCurrentUser() in init()
 }
 
 /**
- * Check auth and redirect to `dest` if already logged in.
- * Use on login/register pages.
+ * Authentifizierung prüfen und zu `dest` weiterleiten, falls bereits angemeldet.
+ * Auf Login-/Registrierungsseiten verwenden.
  */
 async function checkAuthRedirect(dest) {
   try {
@@ -58,7 +57,7 @@ async function checkAuthRedirect(dest) {
 }
 
 /**
- * Logout the current user.
+ * Aktuellen Benutzer abmelden.
  */
 async function logout() {
   try {

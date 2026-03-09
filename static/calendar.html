@@ -1,65 +1,106 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Swim Taxi — Calendar</title>
+  <title>Swim Taxi — Kalender</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <!-- Alert Banner -->
+  <!-- Warnbanner -->
   <div id="alertBanner" class="alert-banner hidden">
     <div class="alert-banner-content">
       <span class="alert-banner-icon">⚠️</span>
       <span id="alertBannerText"></span>
-      <button id="alertBannerClose" class="alert-banner-close" aria-label="Close">&times;</button>
+      <button id="alertBannerClose" class="alert-banner-close" aria-label="Schließen">&times;</button>
     </div>
   </div>
 
-  <!-- Nav -->
+  <!-- Navigation -->
   <nav class="navbar">
     <div class="nav-brand">
       <span class="logo-icon">🏊</span>
       <span>Swim Taxi</span>
     </div>
     <div class="nav-links">
-      <a href="/calendar.html" class="nav-link active">Calendar</a>
-      <a href="/insights.html" class="nav-link">Insights</a>
+      <a href="/calendar.html" class="nav-link active">Kalender</a>
+      <a href="/insights.html" class="nav-link">Einsichten</a>
+      <a href="/kinder.html" class="nav-link">Meine Kinder</a>
     </div>
     <div class="nav-user">
       <span id="navUserName" class="nav-username"></span>
-      <button id="logoutBtn" class="btn btn-outline btn-sm">Logout</button>
+      <button id="logoutBtn" class="btn btn-outline btn-sm">Abmelden</button>
     </div>
   </nav>
 
   <main class="main-content">
     <div class="page-header">
-      <h2>Driving Calendar</h2>
-      <p class="page-subtitle">Sign up to drive children to the pool every Monday</p>
+      <h2>Fahrdienst-Kalender</h2>
+      <p class="page-subtitle">Montag Fahrdienst — jeden Montag zum Schwimmbad</p>
     </div>
 
-    <!-- Month navigation -->
+    <!-- Monats-Navigation -->
     <div class="calendar-controls">
-      <button id="prevMonth" class="btn btn-outline btn-icon" aria-label="Previous month">&#8249;</button>
+      <button id="prevMonth" class="btn btn-outline btn-icon" aria-label="Vorheriger Monat">&#8249;</button>
       <div class="month-picker-wrap">
-        <input type="month" id="monthPicker" class="month-picker" aria-label="Select month" />
+        <input type="month" id="monthPicker" class="month-picker" aria-label="Monat auswählen" />
         <span id="currentMonthLabel" class="current-month-label"></span>
       </div>
-      <button id="nextMonth" class="btn btn-outline btn-icon" aria-label="Next month">&#8250;</button>
+      <button id="nextMonth" class="btn btn-outline btn-icon" aria-label="Nächster Monat">&#8250;</button>
     </div>
 
-    <!-- Legend -->
+    <!-- Legende -->
     <div class="legend">
-      <span class="legend-item"><span class="dot dot-green"></span> Full (2/2)</span>
-      <span class="legend-item"><span class="dot dot-yellow"></span> Partial (1/2)</span>
-      <span class="legend-item"><span class="dot dot-red"></span> Empty (0/2)</span>
+      <span class="legend-item"><span class="dot dot-green"></span> Genug Kapazität</span>
+      <span class="legend-item"><span class="dot dot-red"></span> Kapazität fehlt</span>
+      <span class="legend-item"><span class="dot dot-yellow"></span> Keine Fahrer</span>
     </div>
 
-    <!-- Calendar Grid -->
-    <div id="calendarLoading" class="loading">Loading calendar…</div>
+    <!-- Kalender-Raster -->
+    <div id="calendarLoading" class="loading">Kalender wird geladen…</div>
     <div id="calendarGrid" class="calendar-grid hidden"></div>
-    <div id="calendarEmpty" class="empty-state hidden">No Mondays found for this month.</div>
+    <div id="calendarEmpty" class="empty-state hidden">Keine Montage in diesem Monat gefunden.</div>
   </main>
+
+  <!-- Anmelde-Modal -->
+  <div id="signupModal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Für Fahrdienst anmelden</h3>
+        <button class="modal-close" id="modalClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="modalDateLabel" class="modal-date-label"></p>
+
+        <div class="form-group">
+          <label>Fahrzeugtyp</label>
+          <div class="car-type-options">
+            <label class="car-type-option">
+              <input type="radio" name="carType" value="pkw" checked />
+              <span class="car-type-label">🚗 PKW <small>(4 Plätze)</small></span>
+            </label>
+            <label class="car-type-option">
+              <input type="radio" name="carType" value="bus" />
+              <span class="car-type-label">🚐 Bus <small>(8 Plätze)</small></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Mitfahrende Kinder</label>
+          <p class="form-hint">Eigene Kinder sind vorausgewählt. Weitere Kinder können hinzugefügt werden.</p>
+          <div id="childrenCheckboxes" class="children-checkboxes">
+            <p class="loading-text">Kinder werden geladen…</p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="modalCancelBtn">Abbrechen</button>
+        <button class="btn btn-primary" id="modalConfirmBtn">Anmelden</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/js/app.js"></script>
   <script>
@@ -67,6 +108,10 @@
 
     let currentYear, currentMonth;
     let currentUserID = null;
+    let allChildren = [];
+    let ownChildrenIDs = [];
+    let pendingSignupDateID = null;
+    let pendingSignupDate = null;
 
     async function init() {
       const user = await fetchCurrentUser();
@@ -74,13 +119,27 @@
       currentUserID = user.id;
       document.getElementById('navUserName').textContent = user.displayname;
 
-      // Set to current month
       const now = new Date();
       currentYear = now.getFullYear();
       currentMonth = now.getMonth() + 1;
       updateMonthPicker();
       await loadCalendar();
       await loadAlerts();
+      await loadAllChildren();
+    }
+
+    async function loadAllChildren() {
+      try {
+        const [allRes, ownRes] = await Promise.all([
+          fetch('/api/children/all'),
+          fetch('/api/children')
+        ]);
+        if (allRes.ok) allChildren = await allRes.json() || [];
+        if (ownRes.ok) {
+          const own = await ownRes.json() || [];
+          ownChildrenIDs = own.map(c => c.id);
+        }
+      } catch {}
     }
 
     function updateMonthPicker() {
@@ -88,7 +147,7 @@
       const monthStr = `${currentYear}-${pad(currentMonth)}`;
       document.getElementById('monthPicker').value = monthStr;
       const label = new Date(currentYear, currentMonth - 1, 1)
-        .toLocaleString('default', { month: 'long', year: 'numeric' });
+        .toLocaleString('de-DE', { month: 'long', year: 'numeric' });
       document.getElementById('currentMonthLabel').textContent = label;
     }
 
@@ -122,27 +181,50 @@
         document.getElementById('calendarLoading').classList.add('hidden');
         grid.classList.remove('hidden');
       } catch (err) {
-        document.getElementById('calendarLoading').textContent = 'Failed to load calendar.';
+        document.getElementById('calendarLoading').textContent = 'Kalender konnte nicht geladen werden.';
       }
     }
 
     function createDayCard(day) {
       const card = document.createElement('div');
-      const count = day.driver_count;
-      let statusClass = 'status-red';
-      let statusText = '0/2 drivers needed';
-      if (count >= 2) { statusClass = 'status-green'; statusText = '2/2 Full'; }
-      else if (count === 1) { statusClass = 'status-yellow'; statusText = '1/2 Need one more'; }
+      const totalCap = day.total_capacity || 0;
+      const totalChildren = day.total_children || 0;
+      const remaining = day.remaining !== undefined ? day.remaining : (totalCap - totalChildren);
+
+      let statusClass = 'status-yellow';
+      if (day.driver_count > 0 && remaining >= 0) statusClass = 'status-green';
+      else if (day.driver_count > 0 && remaining < 0) statusClass = 'status-red';
 
       card.className = `calendar-card ${statusClass}`;
 
       const date = new Date(day.date + 'T00:00:00');
-      const dayName = date.toLocaleString('default', { weekday: 'long' });
-      const dateLabel = date.toLocaleString('default', { day: 'numeric', month: 'long', year: 'numeric' });
+      const dayName = date.toLocaleString('de-DE', { weekday: 'long' });
+      const dateLabel = date.toLocaleString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 
       const driversHTML = day.drivers && day.drivers.length > 0
-        ? day.drivers.map(d => `<span class="driver-chip${d.user_id === currentUserID ? ' me' : ''}">${escapeHTML(d.displayname)}${d.user_id === currentUserID ? ' (you)' : ''}</span>`).join('')
-        : '<span class="no-drivers">No drivers yet</span>';
+        ? day.drivers.map(d => {
+            const icon = d.car_type === 'bus' ? '🚐' : '🚗';
+            const childList = d.children && d.children.length > 0
+              ? `<span class="driver-children">${d.children.map(c => escapeHTML(c.name) + ' (' + escapeHTML(c.parent_displayname) + ')').join(', ')}</span>`
+              : '';
+            const isMe = d.user_id === currentUserID;
+            return `<div class="driver-entry${isMe ? ' me' : ''}">
+              <span class="driver-name">${icon} ${escapeHTML(d.displayname)}${isMe ? ' <em>(ich)</em>' : ''}</span>
+              ${childList}
+            </div>`;
+          }).join('')
+        : '<span class="no-drivers">Noch keine Fahrer</span>';
+
+      let capacityText = '';
+      if (day.driver_count > 0) {
+        if (remaining >= 0) {
+          capacityText = `<span class="capacity-ok">✅ ${totalChildren}/${totalCap} Plätze belegt</span>`;
+        } else {
+          capacityText = `<span class="capacity-warn">⚠️ Noch ${-remaining} Plätze benötigt!</span>`;
+        }
+      } else {
+        capacityText = `<span class="capacity-none">Noch Fahrer benötigt</span>`;
+      }
 
       card.innerHTML = `
         <div class="card-header">
@@ -150,18 +232,18 @@
             <span class="card-day-name">${dayName}</span>
             <span class="card-date-label">${dateLabel}</span>
           </div>
-          <div class="card-status-badge ${statusClass}">${count}/2</div>
+          <div class="card-status-badge ${statusClass}">${day.driver_count} Fahrer</div>
         </div>
         <div class="card-drivers">${driversHTML}</div>
+        <div class="card-capacity">${capacityText}</div>
         <div class="card-footer">
-          <div class="status-text">${statusText}</div>
           ${renderActionButton(day)}
         </div>
       `;
 
       const btn = card.querySelector('.signup-btn');
       if (btn) {
-        btn.addEventListener('click', () => handleSignup(day, card));
+        btn.addEventListener('click', () => openSignupModal(day));
       }
       const removeBtn = card.querySelector('.remove-btn');
       if (removeBtn) {
@@ -173,40 +255,90 @@
 
     function renderActionButton(day) {
       if (day.signed_up) {
-        return `<button class="btn btn-danger btn-sm remove-btn" data-date-id="${day.date_id}">Remove me</button>`;
+        return `<button class="btn btn-danger btn-sm remove-btn" data-date-id="${day.date_id}">Abmelden</button>`;
       }
-      if (day.driver_count >= 2) {
-        return `<button class="btn btn-disabled btn-sm" disabled>Full</button>`;
-      }
-      return `<button class="btn btn-primary btn-sm signup-btn" data-date-id="${day.date_id}">Sign up</button>`;
+      return `<button class="btn btn-primary btn-sm signup-btn" data-date-id="${day.date_id}">Anmelden</button>`;
     }
 
-    async function handleSignup(day, card) {
-      const btn = card.querySelector('.signup-btn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Signing up…'; }
+    function openSignupModal(day) {
+      pendingSignupDateID = day.date_id;
+      pendingSignupDate = day.date;
+
+      const date = new Date(day.date + 'T00:00:00');
+      const dateLabel = date.toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      document.getElementById('modalDateLabel').textContent = dateLabel;
+
+      // Kinder-Checkboxen aufbauen
+      const container = document.getElementById('childrenCheckboxes');
+      container.innerHTML = '';
+      if (allChildren.length === 0) {
+        container.innerHTML = '<p class="form-hint">Keine Kinder vorhanden. <a href="/kinder.html">Kinder verwalten</a></p>';
+      } else {
+        allChildren.forEach(child => {
+          const isOwn = ownChildrenIDs.includes(child.id);
+          const label = document.createElement('label');
+          label.className = 'child-checkbox-label';
+          label.innerHTML = `
+            <input type="checkbox" value="${child.id}" ${isOwn ? 'checked' : ''} />
+            <span>${escapeHTML(child.name)} <small class="child-parent">(${escapeHTML(child.parent_displayname)})</small>${isOwn ? ' <span class="own-badge">eigenes Kind</span>' : ''}</span>
+          `;
+          container.appendChild(label);
+        });
+      }
+
+      document.getElementById('signupModal').classList.remove('hidden');
+    }
+
+    function closeSignupModal() {
+      document.getElementById('signupModal').classList.add('hidden');
+      pendingSignupDateID = null;
+      pendingSignupDate = null;
+    }
+
+    document.getElementById('modalClose').addEventListener('click', closeSignupModal);
+    document.getElementById('modalCancelBtn').addEventListener('click', closeSignupModal);
+    document.querySelector('.modal-overlay').addEventListener('click', closeSignupModal);
+
+    document.getElementById('modalConfirmBtn').addEventListener('click', async () => {
+      if (!pendingSignupDateID) return;
+
+      const btn = document.getElementById('modalConfirmBtn');
+      btn.disabled = true;
+      btn.textContent = 'Wird angemeldet…';
+
+      const carType = document.querySelector('input[name="carType"]:checked')?.value || 'pkw';
+      const checkedBoxes = document.querySelectorAll('#childrenCheckboxes input[type="checkbox"]:checked');
+      const childIDs = Array.from(checkedBoxes).map(cb => parseInt(cb.value));
+
       try {
         const res = await fetch('/api/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ driving_date_id: day.date_id })
+          body: JSON.stringify({
+            driving_date_id: pendingSignupDateID,
+            car_type: carType,
+            children: childIDs
+          })
         });
         if (res.ok) {
+          closeSignupModal();
           await loadCalendar();
           await loadAlerts();
         } else {
           const data = await res.json();
-          alert(data.error || 'Failed to sign up');
-          if (btn) { btn.disabled = false; btn.textContent = 'Sign up'; }
+          alert(data.error || 'Anmeldung fehlgeschlagen');
         }
       } catch {
-        alert('Network error');
-        if (btn) { btn.disabled = false; btn.textContent = 'Sign up'; }
+        alert('Netzwerkfehler');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Anmelden';
       }
-    }
+    });
 
     async function handleRemove(day, card) {
       const btn = card.querySelector('.remove-btn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Removing…'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Wird abgemeldet…'; }
       try {
         const res = await fetch('/api/signup', {
           method: 'DELETE',
@@ -218,12 +350,12 @@
           await loadAlerts();
         } else {
           const data = await res.json();
-          alert(data.error || 'Failed to remove signup');
-          if (btn) { btn.disabled = false; btn.textContent = 'Remove me'; }
+          alert(data.error || 'Abmeldung fehlgeschlagen');
+          if (btn) { btn.disabled = false; btn.textContent = 'Abmelden'; }
         }
       } catch {
-        alert('Network error');
-        if (btn) { btn.disabled = false; btn.textContent = 'Remove me'; }
+        alert('Netzwerkfehler');
+        if (btn) { btn.disabled = false; btn.textContent = 'Abmelden'; }
       }
     }
 
@@ -237,9 +369,9 @@
         if (alerts && alerts.length > 0) {
           const dates = alerts.map(a => {
             const d = new Date(a.date + 'T00:00:00');
-            return d.toLocaleString('default', { day: 'numeric', month: 'short' });
+            return d.toLocaleString('de-DE', { day: 'numeric', month: 'short' });
           });
-          bannerText.textContent = `⚠️ ${alerts.length} upcoming Monday${alerts.length > 1 ? 's' : ''} need${alerts.length === 1 ? 's' : ''} drivers: ${dates.join(', ')}`;
+          bannerText.textContent = `⚠️ Achtung: Für folgende Montage werden noch Fahrer benötigt: ${dates.join(', ')}`;
           banner.classList.remove('hidden');
         } else {
           banner.classList.add('hidden');
@@ -247,7 +379,6 @@
       } catch {}
     }
 
-    // Navigation
     document.getElementById('prevMonth').addEventListener('click', () => {
       currentMonth--;
       if (currentMonth < 1) { currentMonth = 12; currentYear--; }
