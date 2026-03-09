@@ -2,6 +2,7 @@ package main
 
 import (
 "database/sql"
+"errors"
 "fmt"
 "log"
 "os"
@@ -15,6 +16,13 @@ _ "github.com/lib/pq"
 const (
 CapPKW = 4
 CapBus = 8
+)
+
+
+// Sentinel-Fehler für bekannte Fehlerbedingungen
+var (
+	ErrKindNichtGefunden     = errors.New("kind nicht gefunden")
+	ErrAnmeldungNichtGefunden = errors.New("anmeldung nicht gefunden")
 )
 
 // User repräsentiert ein registriertes Elternteil
@@ -297,7 +305,7 @@ return err
 }
 n, _ := res.RowsAffected()
 if n == 0 {
-return fmt.Errorf("kind nicht gefunden")
+return ErrKindNichtGefunden
 }
 return nil
 }
@@ -540,7 +548,7 @@ return err
 }
 n, _ := res.RowsAffected()
 if n == 0 {
-return fmt.Errorf("anmeldung nicht gefunden")
+return ErrAnmeldungNichtGefunden
 }
 return nil
 }
