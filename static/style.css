@@ -405,11 +405,16 @@ a:hover {
   margin-bottom: 1rem;
 }
 
-.month-picker-wrap {
+.month-nav-inline {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  flex: 1;
+}
+
+.month-nav-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .month-picker {
@@ -427,10 +432,16 @@ a:hover {
   border-color: var(--primary);
 }
 
+.month-picker-manual {
+  margin-left: auto;
+}
+
 .current-month-label {
   font-weight: 600;
   font-size: 1.1rem;
   color: var(--gray-800);
+  min-width: 11rem;
+  text-align: center;
 }
 
 /* =============================================
@@ -765,9 +776,13 @@ a:hover {
     flex-wrap: wrap;
   }
 
-  .month-picker-wrap {
-    order: -1;
+  .month-nav-inline {
     width: 100%;
+    justify-content: center;
+  }
+
+  .month-picker-manual {
+    margin-left: auto;
   }
 }
 

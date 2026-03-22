@@ -147,6 +147,11 @@ Für jeden Montag:
   Verbleibend >= 0: "✅ X/Y Plätze belegt"
   Verbleibend < 0:  "⚠️ Noch Z Plätze benötigt!"
 ```
+## How to debug
+´´´bash
+DB_DATA_DIR=~/Documents/projects/swim-taxi/data/swim-taxi-database docker-compose up -d db
+docker compose stop db
+´´´
 
 ## Lizenz
 

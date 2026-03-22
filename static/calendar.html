@@ -36,17 +36,19 @@
   <main class="main-content">
     <div class="page-header">
       <h2>Fahrdienst-Kalender</h2>
-      <p class="page-subtitle">Montag Fahrdienst — jeden Montag zum Schwimmbad</p>
+      <p class="page-subtitle">Montag Fahrdienst</p>
     </div>
 
     <!-- Monats-Navigation -->
     <div class="calendar-controls">
-      <button id="prevMonth" class="btn btn-outline btn-icon" aria-label="Vorheriger Monat">&#8249;</button>
-      <div class="month-picker-wrap">
-        <input type="month" id="monthPicker" class="month-picker" aria-label="Monat auswählen" />
+      <div class="month-nav-inline">
+        <div class="month-nav-buttons">
+          <button id="prevMonth" class="btn btn-outline btn-icon" aria-label="Vorheriger Monat">&#8249;</button>
+          <button id="nextMonth" class="btn btn-outline btn-icon" aria-label="Nächster Monat">&#8250;</button>
+        </div>
         <span id="currentMonthLabel" class="current-month-label"></span>
       </div>
-      <button id="nextMonth" class="btn btn-outline btn-icon" aria-label="Nächster Monat">&#8250;</button>
+      <input type="month" id="monthPicker" class="month-picker month-picker-manual" aria-label="Monat auswählen" />
     </div>
 
     <!-- Legende -->

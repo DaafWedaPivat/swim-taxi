@@ -2,6 +2,9 @@
 swim-taxi
 swim-taxi.exe
 
+# database files
+data/
+
 # Go test/build artifacts
 *.test
 *.out
