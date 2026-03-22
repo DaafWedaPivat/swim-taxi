@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -26,62 +27,63 @@ var (
 
 // User repräsentiert ein registriertes Elternteil
 type User struct {
-ID          int       `json:"id"`
-Username    string    `json:"username"`
-DisplayName string    `json:"displayname"`
-CreatedAt   time.Time `json:"created_at"`
+	ID          int       `json:"id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"displayname"`
+	Email       string    `json:"email,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // DrivingDate repräsentiert einen Montag-Fahrdienst-Slot
 type DrivingDate struct {
-ID        int       `json:"id"`
-DriveDate time.Time `json:"drive_date"`
-CreatedAt time.Time `json:"created_at"`
+	ID        int       `json:"id"`
+	DriveDate time.Time `json:"drive_date"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Signup repräsentiert eine Anmeldung eines Elternteils für ein Datum
 type Signup struct {
-ID            int       `json:"id"`
-UserID        int       `json:"user_id"`
-DrivingDateID int       `json:"driving_date_id"`
-CarType       string    `json:"car_type"`
-CreatedAt     time.Time `json:"created_at"`
+	ID            int       `json:"id"`
+	UserID        int       `json:"user_id"`
+	DrivingDateID int       `json:"driving_date_id"`
+	CarType       string    `json:"car_type"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // Child repräsentiert ein Kind eines Elternteils
 type Child struct {
-ID           int       `json:"id"`
-Name         string    `json:"name"`
-ParentUserID int       `json:"parent_user_id"`
-CreatedAt    time.Time `json:"created_at"`
+	ID           int       `json:"id"`
+	Name         string    `json:"name"`
+	ParentUserID int       `json:"parent_user_id"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // ChildWithParent enthält Kind-Info mit Eltern-Anzeigename
 type ChildWithParent struct {
-ID                int    `json:"id"`
-Name              string `json:"name"`
-ParentUserID      int    `json:"parent_user_id"`
-ParentDisplayName string `json:"parent_displayname"`
+	ID                int    `json:"id"`
+	Name              string `json:"name"`
+	ParentUserID      int    `json:"parent_user_id"`
+	ParentDisplayName string `json:"parent_displayname"`
 }
 
 // Driver enthält Info über einen angemeldeten Fahrer
 type Driver struct {
-UserID      int              `json:"user_id"`
-DisplayName string           `json:"displayname"`
-CarType     string           `json:"car_type"`
-Children    []ChildWithParent `json:"children"`
+	UserID      int               `json:"user_id"`
+	DisplayName string            `json:"displayname"`
+	CarType     string            `json:"car_type"`
+	Children    []ChildWithParent `json:"children"`
 }
 
 // CalendarDay enthält ein Fahrdatum mit Fahrer-Info und Kapazität
 type CalendarDay struct {
-Date          string   `json:"date"`
-DateID        int      `json:"date_id"`
-Drivers       []Driver `json:"drivers"`
-DriverCount   int      `json:"driver_count"`
-SignedUp      bool     `json:"signed_up"`
-TotalCapacity int      `json:"total_capacity"`
-TotalChildren int      `json:"total_children"`
-Remaining     int      `json:"remaining"`
+	Date          string   `json:"date"`
+	DateID        int      `json:"date_id"`
+	Drivers       []Driver `json:"drivers"`
+	DriverCount   int      `json:"driver_count"`
+	SignedUp      bool     `json:"signed_up"`
+	TotalCapacity int      `json:"total_capacity"`
+	TotalChildren int      `json:"total_children"`
+	Remaining     int      `json:"remaining"`
 }
 
 // InsightRow enthält Fahrt-Statistiken pro Benutzer
@@ -165,6 +167,7 @@ func runSchema() error {
 			id INT AUTO_INCREMENT PRIMARY KEY,
 			username VARCHAR(50) UNIQUE NOT NULL,
 			displayname VARCHAR(100) NOT NULL,
+			email VARCHAR(255) NULL,
 			password_hash VARCHAR(255) NOT NULL,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)`,
@@ -220,6 +223,8 @@ func runSchema() error {
 		`CREATE INDEX IF NOT EXISTS idx_signup_children_signup_id ON signup_children(signup_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_signup_children_child_id ON signup_children(child_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255) NULL`,
 	}
 
 	for _, stmt := range statements {
@@ -231,21 +236,22 @@ func runSchema() error {
 }
 
 func getenv(key, fallback string) string {
-if v := os.Getenv(key); v != "" {
-return v
-}
-return fallback
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }
 
 // createUser legt einen neuen Benutzer mit gehashtem Passwort an
-func createUser(username, displayname, password string) (*User, error) {
+func createUser(username, displayname, email, password string) (*User, error) {
+	email = strings.TrimSpace(email)
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 	result, err := db.Exec(
-		`INSERT INTO users (username, displayname, password_hash) VALUES (?, ?, ?)`,
-		username, displayname, string(hash),
+		`INSERT INTO users (username, displayname, email, password_hash) VALUES (?, ?, NULLIF(?, ''), ?)`,
+		username, displayname, email, string(hash),
 	)
 	if err != nil {
 		return nil, err
@@ -272,12 +278,43 @@ func getUserByUsernameWithHash(username string) (int, string, string, string, er
 func getUserByID(id int) (*User, error) {
 	var u User
 	err := db.QueryRow(
-		`SELECT id, username, displayname, created_at FROM users WHERE id = ?`, id,
-	).Scan(&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt)
+		`SELECT id, username, displayname, COALESCE(email, ''), created_at FROM users WHERE id = ?`, id,
+	).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+func updateUserEmail(userID int, email string) error {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		_, err := db.Exec(`UPDATE users SET email = NULL WHERE id = ?`, userID)
+		return err
+	}
+	_, err := db.Exec(`UPDATE users SET email = ? WHERE id = ?`, email, userID)
+	return err
+}
+
+func getAllUserEmailsExcept(excludeUserID int) ([]string, error) {
+	rows, err := db.Query(
+		`SELECT email FROM users WHERE email IS NOT NULL AND email != '' AND id != ?`,
+		excludeUserID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var emails []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		emails = append(emails, email)
+	}
+	return emails, rows.Err()
 }
 
 // getChildrenForUser gibt alle Kinder eines Elternteils zurück
@@ -367,10 +404,10 @@ func removeChild(userID, childID int) error {
 
 // carTypeCapacity gibt die Kapazität für einen Fahrzeugtyp zurück
 func carTypeCapacity(carType string) int {
-if carType == "bus" {
-return CapBus
-}
-return CapPKW
+	if carType == "bus" {
+		return CapBus
+	}
+	return CapPKW
 }
 
 // ensureMondaysForMonth erstellt driving_date-Einträge für alle Montage des Monats

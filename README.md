@@ -13,9 +13,9 @@
 
 ## Technologie
 
-- **Backend:** Go (net/http, PostgreSQL)
+- **Backend:** Go (net/http, MySQL)
 - **Frontend:** HTML, CSS, Vanilla JavaScript
-- **Datenbank:** PostgreSQL 16
+- **Datenbank:** MySQL/MariaDB (z.B. 8.0/10.11)
 - **Container:** Docker & Docker Compose
 
 ## Schnellstart mit Docker
@@ -37,19 +37,20 @@ open http://localhost:8080
 ### Voraussetzungen
 
 - Go 1.21+
-- PostgreSQL 16+
+- MySQL 8+/MariaDB 10.11+
 
 ### Datenbank einrichten
 
 ```bash
-# PostgreSQL starten (mit Docker)
+# MySQL/MariaDB starten (mit Docker)
 docker run -d \
   --name swimtaxi-db \
-  -e POSTGRES_USER=swimtaxi \
-  -e POSTGRES_PASSWORD=swimtaxi \
-  -e POSTGRES_DB=swimtaxi \
-  -p 5432:5432 \
-  postgres:16-alpine
+  -e MYSQL_ROOT_PASSWORD=swimtaxi \
+  -e MYSQL_DATABASE=swimtaxi \
+  -e MYSQL_USER=swimtaxi \
+  -e MYSQL_PASSWORD=swimtaxi \
+  -p 3306:3306 \
+  mysql:8.0
 ```
 
 ### Server starten
@@ -59,29 +60,39 @@ docker run -d \
 go mod download
 
 # Server starten
-DB_HOST=localhost DB_USER=swimtaxi DB_PASSWORD=swimtaxi DB_NAME=swimtaxi go run .
+DB_HOST=localhost DB_PORT=3306 DB_USER=swimtaxi DB_PASSWORD=swimtaxi DB_NAME=swimtaxi go run .
+
+# Live-Reload (optional, mit Air)
+# 1) Air installieren: go install github.com/air-verse/air@latest
+# 2) Live-Reload starten:
+air
 ```
 
 App ist unter `http://localhost:8080` erreichbar.
 
 ## Umgebungsvariablen
 
-| Variable        | Standard    | Beschreibung                          |
-|-----------------|-------------|---------------------------------------|
-| `DB_HOST`       | `localhost` | Datenbankserver                       |
-| `DB_PORT`       | `5432`      | Datenbankport                         |
-| `DB_USER`       | `swimtaxi`  | Datenbankbenutzer                     |
-| `DB_PASSWORD`   | `swimtaxi`  | Datenbankpasswort                     |
-| `DB_NAME`       | `swimtaxi`  | Datenbankname                         |
-| `DATABASE_URL`  | —           | Vollständige PostgreSQL-DSN (optional)|
-| `PORT`          | `8080`      | Server-Port                           |
-| `COOKIE_SECURE` | `false`     | `true` für HTTPS-Produktion           |
+| Variable          | Standard              | Beschreibung                                 |
+|-------------------|-----------------------|----------------------------------------------|
+| `DB_HOST`         | `localhost`           | Datenbankserver                              |
+| `DB_PORT`         | `3306`                | Datenbankport                                |
+| `DB_USER`         | `swimtaxi`            | Datenbankbenutzer                            |
+| `DB_PASSWORD`     | `swimtaxi`            | Datenbankpasswort                            |
+| `DB_NAME`         | `swimtaxi`            | Datenbankname                                |
+| `DATABASE_URL`    | —                     | Vollständige MySQL-DSN (optional)            |
+| `SMTP_HOST`       | —                     | SMTP Hostname                                |
+| `SMTP_PORT`       | —                     | SMTP Port                                    |
+| `SMTP_USER`       | —                     | SMTP Benutzername                            |
+| `SMTP_PASSWORD`   | —                     | SMTP Passwort                                |
+| `SMTP_FROM`       | —                     | Absenderadresse (fällt sonst auf SMTP_USER)  |
+| `PORT`            | `8080`                | Server-Port                                  |
+| `COOKIE_SECURE`   | `false`               | `true` für HTTPS-Produktion                  |
 
 ## Datenbankschema
 
 ```sql
 -- Benutzer (Eltern)
-users: id, username, displayname, password_hash, created_at
+users: id, username, displayname, email, password_hash, created_at
 
 -- Fahrdaten (Montage)
 driving_dates: id, drive_date, created_at
@@ -94,26 +105,33 @@ children: id, name, parent_user_id, created_at
 
 -- Kinder pro Anmeldung
 signup_children: id, signup_id, child_id, created_at
+
+-- Nachrichten
+messages: id, user_id, message, created_at
 ```
 
 ## API-Endpunkte
 
-| Methode | Pfad                    | Beschreibung                          |
-|---------|-------------------------|---------------------------------------|
-| POST    | `/api/register`         | Benutzer registrieren                 |
-| POST    | `/api/login`            | Anmelden                              |
-| POST    | `/api/logout`           | Abmelden                              |
-| GET     | `/api/me`               | Aktueller Benutzer                    |
-| GET     | `/api/calendar`         | Kalender für einen Monat              |
-| POST    | `/api/signup`           | Für Fahrdienst anmelden               |
-| DELETE  | `/api/signup`           | Vom Fahrdienst abmelden               |
-| PUT     | `/api/signup/children`  | Kinder einer Anmeldung aktualisieren  |
-| GET     | `/api/children`         | Eigene Kinder abrufen                 |
-| POST    | `/api/children`         | Kind hinzufügen                       |
-| DELETE  | `/api/children`         | Kind entfernen                        |
-| GET     | `/api/children/all`     | Alle Kinder abrufen                   |
-| GET     | `/api/insights`         | Fahrdienst-Statistik                  |
-| GET     | `/api/alerts`           | Warnmeldungen für fehlende Kapazität  |
+| Methode | Pfad                    | Beschreibung                                      |
+|---------|-------------------------|---------------------------------------------------|
+| POST    | `/api/register`         | Benutzer registrieren (inkl. E-Mail)              |
+| POST    | `/api/login`            | Anmelden                                          |
+| POST    | `/api/logout`           | Abmelden                                          |
+| GET     | `/api/me`               | Aktueller Benutzer                                |
+| PUT     | `/api/me`               | E-Mail-Adresse speichern/aktualisieren            |
+| GET     | `/api/calendar`         | Kalender für einen Monat                          |
+| POST    | `/api/signup`           | Für Fahrdienst anmelden                           |
+| DELETE  | `/api/signup`           | Vom Fahrdienst abmelden                           |
+| PUT     | `/api/signup/children`  | Kinder einer Anmeldung aktualisieren              |
+| GET     | `/api/children`         | Eigene Kinder abrufen                             |
+| POST    | `/api/children`         | Kind hinzufügen                                   |
+| DELETE  | `/api/children`         | Kind entfernen                                    |
+| GET     | `/api/children/all`     | Alle Kinder abrufen                               |
+| GET     | `/api/insights`         | Fahrdienst-Statistik                              |
+| GET     | `/api/insights/history` | Historische Fahrdienst-Statistik                  |
+| GET     | `/api/chat`             | Letzte Chat-Nachrichten                           |
+| POST    | `/api/chat`             | Chat-Nachricht senden (`send_email` optional)     |
+| GET     | `/api/alerts`           | Warnmeldungen für fehlende Kapazität              |
 
 ## Kapazitätslogik
 

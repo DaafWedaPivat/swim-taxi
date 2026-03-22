@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) UNIQUE NOT NULL,
     displayname VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NULL,
     password_hash VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -65,4 +66,5 @@ CREATE INDEX IF NOT EXISTS idx_driving_dates_drive_date ON driving_dates(drive_d
 CREATE INDEX IF NOT EXISTS idx_children_parent_user_id ON children(parent_user_id);
 CREATE INDEX IF NOT EXISTS idx_signup_children_signup_id ON signup_children(signup_id);
 CREATE INDEX IF NOT EXISTS idx_signup_children_child_id ON signup_children(child_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
