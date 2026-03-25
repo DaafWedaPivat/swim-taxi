@@ -152,6 +152,18 @@ Für jeden Montag:
 DB_DATA_DIR=~/Documents/projects/swim-taxi/data/swim-taxi-database docker-compose up -d db
 docker compose stop db
 ´´´
+## Nächste Schritte
+ - [] Kalenderüberblick als kleine Anzeige für nächste 4 Wochen
+ - [] Wettkampf als neuen Termin
+ - [] Statistik/Ranking besser als Tortendiagramm
+ - [] Farbzuweisung für Nutzer -> bessere Chatübersicht
+ - [] Verbesserung der Kalendernavigation (<> Monat Jahr -- Jahr-Monat -> manuel)
+ - [] Go Air Paket für komfortablere Entwicklung
+ - [] Emailaddresse als mögliche Rezipienten für Chatnachrichten
+ - [] Für Termin zunächst alle Kinder ausgewählt (primär eigene Kinder abmeldbar), wofür dann Fahrer gesucht werden
+ - [] Tags für bessere Zuordbarkeit der Fahrten (z. B.: Erfurt usw.)
+ - [] Manuelle Deaktivierung von Terminen (bspw. aufgrund von Ferien)
+ - [] Admin als Rolle -> Registrierungs- und Kinderverwaltungsrechte
 
 ## Lizenz
 
