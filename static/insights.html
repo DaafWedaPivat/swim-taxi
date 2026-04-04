@@ -43,20 +43,15 @@
       <!-- Zusammenfassungskarten -->
       <div id="summaryCards" class="summary-cards"></div>
 
-      <!-- Rangliste -->
+      <!-- Rangliste (Pie Chart) -->
       <div class="insights-card">
         <h3 class="insights-title">🏆 Rangliste</h3>
-        <table class="leaderboard-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Name</th>
-              <th>Anzahl Fahrten</th>
-              <th>Balken</th>
-            </tr>
-          </thead>
-          <tbody id="leaderboardBody"></tbody>
-        </table>
+        <div class="ranking-container">
+          <div class="chart-wrapper">
+            <canvas id="rankingChart"></canvas>
+          </div>
+          <div id="chartLegend" class="chart-legend"></div>
+        </div>
       </div>
     </div>
     <div id="insightsEmpty" class="empty-state hidden">Noch keine Daten vorhanden.</div>
@@ -68,12 +63,14 @@
     </div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="/js/app.js"></script>
   <script>
     requireAuth();
 
     let currentUserID = null;
     let currentSchoolYear = '';
+    let rankingChart = null;
 
     async function init() {
       const user = await fetchCurrentUser();
@@ -82,6 +79,192 @@
       document.getElementById('navUserName').textContent = user.displayname;
       await loadInsights();
       await loadHistoricalSchoolYears();
+    }
+
+    /**
+     * Generiert ein Farbschema für das Pie-Chart
+     * Der aktuelle User bekommt eine kontrastreichere Farbe
+     */
+    function generateChartColors(data, currentUserIndex) {
+      const colors = [
+        '#2563eb', '#dc2626', '#16a34a', '#ea580c', '#7c3aed',
+        '#0891b2', '#d97706', '#059669', '#6366f1', '#c084fc'
+      ];
+      
+      return data.map((_, index) => {
+        if (index === currentUserIndex) {
+          return '#2563eb'; // Primärfarbe für aktuellen User
+        }
+        return colors[(index - 1) % colors.length];
+      });
+    }
+
+    /**
+     * Rendert das Pie-Chart für die Rangliste
+     * Segments < 5% werden als "Andere" gruppiert
+     */
+    function renderRankingChart(data) {
+      const totalDrives = data.reduce((sum, r) => sum + r.drive_count, 0);
+      
+      // Berechne Anteile für alle Einträge
+      const dataWithPercentage = data.map((row, idx) => ({
+        ...row,
+        percentage: totalDrives > 0 ? (row.drive_count / totalDrives) * 100 : 0,
+        originalIndex: idx
+      }));
+
+      // Trenne große (> 5%) und kleine Anteile
+      const largeSegments = dataWithPercentage.filter(r => r.percentage > 5);
+      const smallSegments = dataWithPercentage.filter(r => r.percentage <= 5);
+
+      // Vorbereitung der Chart-Daten
+      let chartLabels = [];
+      let chartData = [];
+      let chartColors = [];
+
+      // Große Segmente hinzufügen
+      largeSegments.forEach((row, idx) => {
+        chartLabels.push(`${escapeHTML(row.displayname)} (${row.drive_count})`);
+        chartData.push(row.drive_count);
+        const isCurrentUser = row.user_id === currentUserID;
+        chartColors.push(isCurrentUser ? '#2563eb' : ['#dc2626', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#d97706', '#059669', '#6366f1', '#c084fc'][idx % 9]);
+      });
+
+      // Kleine Segmente als "Andere" zusammenfassen
+      if (smallSegments.length > 0) {
+        const otherSum = smallSegments.reduce((sum, r) => sum + r.drive_count, 0);
+        chartLabels.push(`Andere (${otherSum})`);
+        chartData.push(otherSum);
+        chartColors.push('#e5e7eb'); // Graue Farbe für "Andere"
+      }
+
+      // Existierendes Chart zerstören
+      if (rankingChart) {
+        rankingChart.destroy();
+      }
+
+      // Chart rendern
+      const ctx = document.getElementById('rankingChart').getContext('2d');
+      rankingChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: chartLabels,
+          datasets: [{
+            data: chartData,
+            backgroundColor: chartColors,
+            borderColor: '#ffffff',
+            borderWidth: 2,
+            hoverOffset: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: {
+              display: false // Wir zeigen eine custom legend
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  const percentage = ((context.parsed / totalDrives) * 100).toFixed(1);
+                  return `${percentage}% (${context.parsed} Fahrten)`;
+                }
+              },
+              padding: 12,
+              backgroundColor: 'rgba(0,0,0,0.8)',
+              titleColor: '#fff',
+              bodyColor: '#fff',
+              borderColor: '#ddd',
+              borderWidth: 1
+            }
+          }
+        }
+      });
+
+      // Custom Legend rendern
+      renderCustomLegend(largeSegments, smallSegments);
+    }
+
+    /**
+     * Rendert eine custom legend mit allen Einträgen und ihren Prozentanteilen
+     */
+    function renderCustomLegend(largeSegments, smallSegments) {
+      const totalDrives = largeSegments.reduce((sum, r) => sum + r.drive_count, 0) + 
+                          smallSegments.reduce((sum, r) => sum + r.drive_count, 0);
+      
+      const legendEl = document.getElementById('chartLegend');
+      legendEl.innerHTML = '';
+
+      // Große Segmente in der Legend
+      largeSegments.forEach((row, idx) => {
+        const percentage = ((row.drive_count / totalDrives) * 100).toFixed(1);
+        const isCurrentUser = row.user_id === currentUserID;
+        const color = isCurrentUser ? '#2563eb' : ['#dc2626', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#d97706', '#059669', '#6366f1', '#c084fc'][idx % 9];
+        
+        const item = document.createElement('div');
+        item.className = `legend-item ${isCurrentUser ? 'legend-item-me' : ''}`;
+        item.innerHTML = `
+          <div class="legend-color" style="background-color: ${color}"></div>
+          <div class="legend-text">
+            <span class="legend-name">${escapeHTML(row.displayname)}</span>
+            <span class="legend-stats">${row.drive_count} Fahrten (${percentage}%)</span>
+          </div>
+        `;
+        legendEl.appendChild(item);
+      });
+
+      // "Andere" in der Legend
+      if (smallSegments.length > 0) {
+        const otherSum = smallSegments.reduce((sum, r) => sum + r.drive_count, 0);
+        const percentage = ((otherSum / totalDrives) * 100).toFixed(1);
+        
+        const item = document.createElement('div');
+        item.className = 'legend-item legend-item-other';
+        item.innerHTML = `
+          <div class="legend-color" style="background-color: #e5e7eb"></div>
+          <div class="legend-text">
+            <span class="legend-name">Andere (${smallSegments.length} Personen)</span>
+            <span class="legend-stats">${otherSum} Fahrten (${percentage}%)</span>
+          </div>
+        `;
+        legendEl.appendChild(item);
+
+        // Expandable section für kleine Segmente
+        const expandBtn = document.createElement('button');
+        expandBtn.className = 'expand-others-btn';
+        expandBtn.innerHTML = `▼ Details (${smallSegments.length})`;
+        expandBtn.onclick = function() {
+          const details = document.getElementById('othersDetails');
+          if (details.classList.contains('hidden')) {
+            details.classList.remove('hidden');
+            expandBtn.innerHTML = `▲ Details (${smallSegments.length})`;
+          } else {
+            details.classList.add('hidden');
+            expandBtn.innerHTML = `▼ Details (${smallSegments.length})`;
+          }
+        };
+        legendEl.appendChild(expandBtn);
+
+        // Details für kleine Segmente
+        const detailsDiv = document.createElement('div');
+        detailsDiv.id = 'othersDetails';
+        detailsDiv.className = 'others-details hidden';
+        smallSegments.forEach(row => {
+          const percentage = ((row.drive_count / totalDrives) * 100).toFixed(1);
+          const detailItem = document.createElement('div');
+          detailItem.className = 'legend-item legend-item-sub';
+          detailItem.innerHTML = `
+            <div class="legend-color" style="background-color: #e5e7eb; opacity: 0.6"></div>
+            <div class="legend-text">
+              <span class="legend-name">${escapeHTML(row.displayname)}</span>
+              <span class="legend-stats">${row.drive_count} Fahrten (${percentage}%)</span>
+            </div>
+          `;
+          detailsDiv.appendChild(detailItem);
+        });
+        legendEl.appendChild(detailsDiv);
+      }
     }
 
     async function loadInsights(schuljahr) {
@@ -109,7 +292,6 @@
           return;
         }
 
-        const maxDrives = Math.max(...data.map(r => r.drive_count), 1);
         const totalDrives = data.reduce((sum, r) => sum + r.drive_count, 0);
         const myRow = data.find(r => r.user_id === currentUserID);
 
@@ -133,27 +315,8 @@
           </div>
         `;
 
-        const tbody = document.getElementById('leaderboardBody');
-        tbody.innerHTML = '';
-        data.forEach((row, i) => {
-          const pct = maxDrives > 0 ? Math.round((row.drive_count / maxDrives) * 100) : 0;
-          const isMe = row.user_id === currentUserID;
-          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
-          const tr = document.createElement('tr');
-          if (isMe) tr.classList.add('row-me');
-          tr.innerHTML = `
-            <td class="rank-col">${medal}</td>
-            <td class="name-col">${escapeHTML(row.displayname)}${isMe ? ' <span class="you-badge">ich</span>' : ''}</td>
-            <td class="drives-col">${row.drive_count}</td>
-            <td class="bar-col">
-              <div class="progress-bar-wrap">
-                <div class="progress-bar" style="width: ${pct}%"></div>
-              </div>
-            </td>
-          `;
-          tbody.appendChild(tr);
-        });
-
+        // Pie-Chart rendern
+        renderRankingChart(data);
         document.getElementById('insightsContent').classList.remove('hidden');
       } catch (err) {
         document.getElementById('insightsLoading').textContent = 'Einsichten konnten nicht geladen werden.';
@@ -182,24 +345,20 @@
           container.innerHTML = history.map(sy => {
             const rows = (sy.insights || []).filter(r => r.drive_count > 0);
             if (rows.length === 0) return '';
-            const maxD = Math.max(...rows.map(r => r.drive_count), 1);
+            const totalD = rows.reduce((sum, r) => sum + r.drive_count, 0);
             return `<details class="historical-year">
               <summary>📅 Schuljahr ${escapeHTML(sy.school_year)} (${escapeHTML(sy.start_date)} – ${escapeHTML(sy.end_date)})</summary>
-              <table class="leaderboard-table">
-                <thead><tr><th>#</th><th>Name</th><th>Fahrten</th><th>Balken</th></tr></thead>
-                <tbody>
-                  ${rows.map((r, i) => {
-                    const pct = Math.round((r.drive_count / maxD) * 100);
-                    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}`;
-                    return `<tr>
-                      <td>${medal}</td>
-                      <td>${escapeHTML(r.displayname)}</td>
-                      <td>${r.drive_count}</td>
-                      <td><div class="progress-bar-wrap"><div class="progress-bar" style="width:${pct}%"></div></div></td>
-                    </tr>`;
-                  }).join('')}
-                </tbody>
-              </table>
+              <div class="historical-ranking">
+                ${rows.map((r, i) => {
+                  const pct = ((r.drive_count / totalD) * 100).toFixed(1);
+                  const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}`;
+                  return `<div class="historical-item">
+                    <span class="historical-rank">${medal}</span>
+                    <span class="historical-name">${escapeHTML(r.displayname)}</span>
+                    <span class="historical-stats">${r.drive_count} Fahrten (${pct}%)</span>
+                  </div>`;
+                }).join('')}
+              </div>
             </details>`;
           }).join('');
         }

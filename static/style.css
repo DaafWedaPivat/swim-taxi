@@ -1263,3 +1263,183 @@ a:hover {
   margin: 0;
   border-radius: 0;
 }
+
+/* =============================================
+   Ranking Chart (Pie Chart)
+   ============================================= */
+.ranking-container {
+  display: flex;
+  gap: 2rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.chart-wrapper {
+  flex: 1;
+  min-width: 250px;
+  max-width: 400px;
+  position: relative;
+}
+
+.chart-wrapper canvas {
+  max-width: 100%;
+}
+
+.chart-legend {
+  flex: 1;
+  min-width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--gray-50);
+  transition: background var(--transition);
+}
+
+.legend-item:hover {
+  background: var(--gray-100);
+}
+
+.legend-item-me {
+  background: var(--primary-light);
+  border-left: 3px solid var(--primary);
+}
+
+.legend-item-me:hover {
+  background: #dbeafe;
+}
+
+.legend-item-other {
+  background: var(--gray-100);
+  font-style: italic;
+}
+
+.legend-item-sub {
+  padding-left: 1.5rem;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.legend-color {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.legend-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.legend-name {
+  font-weight: 600;
+  color: var(--gray-900);
+  font-size: 0.95rem;
+}
+
+.legend-stats {
+  font-size: 0.85rem;
+  color: var(--gray-600);
+}
+
+.legend-item-me .legend-name {
+  color: var(--primary);
+}
+
+.expand-others-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-weight: 500;
+  transition: color var(--transition);
+  margin-top: 0.5rem;
+}
+
+.expand-others-btn:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
+.others-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--gray-300);
+  margin-left: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.others-details.hidden {
+  display: none;
+}
+
+/* =============================================
+   Historical Ranking (List view)
+   ============================================= */
+.historical-ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: var(--gray-50);
+}
+
+.historical-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  font-size: 0.95rem;
+}
+
+.historical-rank {
+  font-weight: 700;
+  min-width: 2rem;
+  text-align: center;
+}
+
+.historical-name {
+  flex: 1;
+  font-weight: 500;
+  color: var(--gray-900);
+}
+
+.historical-stats {
+  font-size: 0.85rem;
+  color: var(--gray-600);
+  white-space: nowrap;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .ranking-container {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chart-wrapper {
+    max-width: 100%;
+  }
+
+  .chart-legend {
+    width: 100%;
+  }
+}

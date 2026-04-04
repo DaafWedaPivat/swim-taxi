@@ -155,11 +155,11 @@ docker compose stop db
 ## Nächste Schritte
  - [] Kalenderüberblick als kleine Anzeige für nächste 4 Wochen
  - [] Wettkampf als neuen Termin
- - [] Statistik/Ranking besser als Tortendiagramm
+ - [x] Statistik/Ranking besser als Tortendiagramm
  - [] Farbzuweisung für Nutzer -> bessere Chatübersicht
  - [] Verbesserung der Kalendernavigation (<> Monat Jahr -- Jahr-Monat -> manuel)
- - [] Go Air Paket für komfortablere Entwicklung
- - [] Emailaddresse als mögliche Rezipienten für Chatnachrichten
+ - [x] Go Air Paket für komfortablere Entwicklung
+ - [x] Emailaddresse als mögliche Rezipienten für Chatnachrichten
  - [] Für Termin zunächst alle Kinder ausgewählt (primär eigene Kinder abmeldbar), wofür dann Fahrer gesucht werden
  - [] Tags für bessere Zuordbarkeit der Fahrten (z. B.: Erfurt usw.)
  - [] Manuelle Deaktivierung von Terminen (bspw. aufgrund von Ferien)

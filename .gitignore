@@ -4,6 +4,7 @@ swim-taxi.exe
 
 # database files
 data/
+docker/
 
 # Go test/build artifacts
 *.test
