@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -49,6 +50,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username    string `json:"username"`
 		DisplayName string `json:"displayname"`
+		Color       string `json:"color"`
 		Email       string `json:"email"`
 		Password    string `json:"password"`
 	}
@@ -77,8 +79,16 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := createUser(req.Username, req.DisplayName, req.Email, req.Password)
+	user, err := createUser(req.Username, req.DisplayName, req.Email, req.Password, req.Color)
 	if err != nil {
+		if errors.Is(err, ErrColorInvalid) {
+			jsonError(w, http.StatusBadRequest, "Ungültige Farbe")
+			return
+		}
+		if errors.Is(err, ErrColorUnavailable) {
+			jsonError(w, http.StatusConflict, "Gewählte Farbe ist bereits vergeben")
+			return
+		}
 		if strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "unique") {
 			jsonError(w, http.StatusConflict, "Benutzername bereits vergeben")
 			return
@@ -107,6 +117,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		"id":          user.ID,
 		"username":    user.Username,
 		"displayname": user.DisplayName,
+		"color":       user.Color,
 		"email":       user.Email,
 	})
 }
@@ -156,10 +167,17 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(sessionDuration.Seconds()),
 	})
+	user, err := getUserByID(id)
+	if err != nil {
+		log.Printf("Benutzer-Ladefehler nach Login: %v", err)
+		jsonError(w, http.StatusInternalServerError, "Benutzerdaten konnten nicht geladen werden")
+		return
+	}
 	jsonResponse(w, http.StatusOK, map[string]interface{}{
 		"id":          id,
 		"username":    req.Username,
 		"displayname": displayname,
+		"color":       user.Color,
 	})
 }
 
@@ -202,6 +220,7 @@ func handleMe(w http.ResponseWriter, r *http.Request) {
 			"id":          user.ID,
 			"username":    user.Username,
 			"displayname": user.DisplayName,
+			"color":       user.Color,
 			"email":       user.Email,
 		})
 	case http.MethodPut:
@@ -231,6 +250,23 @@ func handleMe(w http.ResponseWriter, r *http.Request) {
 	default:
 		jsonError(w, http.StatusMethodNotAllowed, "Methode nicht erlaubt")
 	}
+}
+
+// GET /api/colors
+func handleColorPalette(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonError(w, http.StatusMethodNotAllowed, "Methode nicht erlaubt")
+		return
+	}
+	colors, err := getRegistrationColorPalette()
+	if err != nil {
+		log.Printf("Farbpalette-Ladefehler: %v", err)
+		jsonError(w, http.StatusInternalServerError, "Farbpalette konnte nicht geladen werden")
+		return
+	}
+	jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"colors": colors,
+	})
 }
 
 // GET /api/calendar?month=YYYY-MM

@@ -29,6 +29,15 @@
           <input type="text" id="displayname" name="displayname" autocomplete="name" placeholder="Vollständiger Name (wird anderen angezeigt)" required maxlength="100" />
         </div>
         <div class="form-group">
+          <label>Profilfarbe</label>
+          <p class="form-hint">Optional: Farbe selbst wählen. Ohne Auswahl wird automatisch eine freie Farbe vergeben.</p>
+          <div id="colorPalette" class="color-palette">
+            <p class="loading-text">Farben werden geladen…</p>
+          </div>
+          <button type="button" id="randomColorBtn" class="btn btn-outline btn-sm">🎲 Zufällige Farbe verwenden</button>
+          <input type="hidden" id="selectedColor" name="color" value="" />
+        </div>
+        <div class="form-group">
           <label for="password">Passwort</label>
           <input type="password" id="password" name="password" autocomplete="new-password" placeholder="Mindestens 6 Zeichen" required minlength="6" />
         </div>
@@ -56,6 +65,7 @@
 
       const username = document.getElementById('username').value.trim();
       const displayname = document.getElementById('displayname').value.trim();
+      const color = document.getElementById('selectedColor').value || '';
       const password = document.getElementById('password').value;
       const confirm = document.getElementById('confirmPassword').value;
 
@@ -72,12 +82,15 @@
         const res = await fetch('/api/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, displayname, password })
+          body: JSON.stringify({ username, displayname, color, password })
         });
         const data = await res.json();
         if (!res.ok) {
           errorEl.textContent = data.error || 'Registrierung fehlgeschlagen';
           errorEl.classList.remove('hidden');
+          if (res.status === 409) {
+            await loadColorPalette();
+          }
         } else {
           successEl.textContent = 'Konto erstellt! Weiterleitung…';
           successEl.classList.remove('hidden');
@@ -91,6 +104,52 @@
         btn.textContent = 'Registrieren';
       }
     });
+
+    function clearSelectedColor() {
+      document.getElementById('selectedColor').value = '';
+      const chips = document.querySelectorAll('#colorPalette .color-chip');
+      chips.forEach(chip => chip.classList.remove('selected'));
+    }
+
+    function selectColor(hex) {
+      document.getElementById('selectedColor').value = hex;
+      const chips = document.querySelectorAll('#colorPalette .color-chip');
+      chips.forEach(chip => {
+        if (chip.dataset.hex === hex) chip.classList.add('selected');
+        else chip.classList.remove('selected');
+      });
+    }
+
+    async function loadColorPalette() {
+      const container = document.getElementById('colorPalette');
+      try {
+        const res = await fetch('/api/colors');
+        if (!res.ok) throw new Error('palette');
+        const data = await res.json();
+        const colors = data.colors || [];
+        if (colors.length === 0) {
+          container.innerHTML = '<p class="form-hint">Keine Farbpalette verfügbar.</p>';
+          return;
+        }
+        container.innerHTML = colors.map(c => {
+          const cls = c.available ? 'color-chip' : 'color-chip unavailable';
+          const title = c.available ? `${c.hex} verfügbar` : `${c.hex} vergeben`;
+          return `<button type="button" class="${cls}" data-hex="${c.hex}" title="${title}" ${c.available ? '' : 'disabled'}>
+            <span class="color-dot" style="background:${c.hex}"></span>
+            <span class="color-hex">${c.hex}</span>
+          </button>`;
+        }).join('');
+
+        container.querySelectorAll('.color-chip').forEach(btn => {
+          btn.addEventListener('click', () => selectColor(btn.dataset.hex));
+        });
+      } catch {
+        container.innerHTML = '<p class="form-hint">Farbpalette konnte nicht geladen werden.</p>';
+      }
+    }
+
+    document.getElementById('randomColorBtn').addEventListener('click', clearSelectedColor);
+    loadColorPalette();
   </script>
 </body>
 </html>

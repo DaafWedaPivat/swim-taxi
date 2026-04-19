@@ -430,6 +430,10 @@
   <script>
     let chatRefreshTimer = null;
 
+    function getSafeUserColor(color) {
+      return /^#[0-9a-fA-F]{6}$/.test(color || '') ? color : '#2563eb';
+    }
+
     async function loadChat() {
       try {
         const res = await fetch('/api/chat?limit=50');
@@ -446,9 +450,10 @@
           const ts = new Date(m.created_at);
           const pad = n => String(n).padStart(2, '0');
           const dateStr = `${pad(ts.getDate())}.${pad(ts.getMonth()+1)}.${ts.getFullYear()} ${pad(ts.getHours())}:${pad(ts.getMinutes())}`;
+          const userColor = getSafeUserColor(m.color);
           return `<div class="chat-message">
             <span class="chat-timestamp">[${dateStr}]</span>
-            <span class="chat-username">${escapeHTML(m.displayname)}</span>:
+            <span class="chat-username" style="color:${userColor}">${escapeHTML(m.displayname)}</span>:
             <span class="chat-text">${escapeHTML(m.message)}</span>
           </div>`;
         }).join('');

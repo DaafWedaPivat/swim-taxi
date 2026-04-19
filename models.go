@@ -1,11 +1,15 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log"
+	"math"
+	"math/big"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,13 +27,25 @@ const (
 var (
 	ErrKindNichtGefunden      = errors.New("kind nicht gefunden")
 	ErrAnmeldungNichtGefunden = errors.New("anmeldung nicht gefunden")
+	ErrColorUnavailable       = errors.New("farbe bereits vergeben")
+	ErrColorInvalid           = errors.New("ungültige farbe")
 )
+
+var userColorPalette = []string{
+	"#1d4ed8", "#b91c1c", "#047857", "#b45309",
+	"#0f766e", "#4338ca", "#be185d", "#166534",
+	"#0369a1", "#7c2d12", "#4c1d95", "#a16207",
+	"#0e7490", "#9f1239", "#14532d", "#92400e",
+}
+
+const colorDistanceThresholdSq = 6200
 
 // User repräsentiert ein registriertes Elternteil
 type User struct {
 	ID          int       `json:"id"`
 	Username    string    `json:"username"`
 	DisplayName string    `json:"displayname"`
+	Color       string    `json:"color"`
 	Email       string    `json:"email,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -90,7 +106,13 @@ type CalendarDay struct {
 type InsightRow struct {
 	UserID      int    `json:"user_id"`
 	DisplayName string `json:"displayname"`
+	Color       string `json:"color"`
 	DriveCount  int    `json:"drive_count"`
+}
+
+type ColorOption struct {
+	Hex       string `json:"hex"`
+	Available bool   `json:"available"`
 }
 
 // SchoolYear repräsentiert ein Schuljahr (1. August – 31. Juli)
@@ -113,6 +135,7 @@ type ChatMessage struct {
 	ID          int       `json:"id"`
 	UserID      int       `json:"user_id"`
 	DisplayName string    `json:"displayname"`
+	Color       string    `json:"color"`
 	Message     string    `json:"message"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -167,6 +190,7 @@ func runSchema() error {
 			id INT AUTO_INCREMENT PRIMARY KEY,
 			username VARCHAR(50) UNIQUE NOT NULL,
 			displayname VARCHAR(100) NOT NULL,
+			color VARCHAR(7) NULL,
 			email VARCHAR(255) NULL,
 			password_hash VARCHAR(255) NOT NULL,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -216,6 +240,8 @@ func runSchema() error {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 		)`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255) NULL`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(7) NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_signups_user_id ON signups(user_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_signups_driving_date_id ON signups(driving_date_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_driving_dates_drive_date ON driving_dates(drive_date)`,
@@ -224,13 +250,17 @@ func runSchema() error {
 		`CREATE INDEX IF NOT EXISTS idx_signup_children_child_id ON signup_children(child_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)`,
-		`ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255) NULL`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_color ON users(color)`,
 	}
 
 	for _, stmt := range statements {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("schema-Anweisung fehlgeschlagen: %v\nSQL: %s", err, stmt)
 		}
+	}
+
+	if err := backfillMissingUserColors(); err != nil {
+		return fmt.Errorf("user-farben konnten nicht ergänzt werden: %w", err)
 	}
 	return nil
 }
@@ -243,15 +273,19 @@ func getenv(key, fallback string) string {
 }
 
 // createUser legt einen neuen Benutzer mit gehashtem Passwort an
-func createUser(username, displayname, email, password string) (*User, error) {
+func createUser(username, displayname, email, password, preferredColor string) (*User, error) {
 	email = strings.TrimSpace(email)
+	color, err := assignUserColor(preferredColor)
+	if err != nil {
+		return nil, err
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}
 	result, err := db.Exec(
-		`INSERT INTO users (username, displayname, email, password_hash) VALUES (?, ?, NULLIF(?, ''), ?)`,
-		username, displayname, email, string(hash),
+		`INSERT INTO users (username, displayname, color, email, password_hash) VALUES (?, ?, ?, NULLIF(?, ''), ?)`,
+		username, displayname, color, email, string(hash),
 	)
 	if err != nil {
 		return nil, err
@@ -278,12 +312,215 @@ func getUserByUsernameWithHash(username string) (int, string, string, string, er
 func getUserByID(id int) (*User, error) {
 	var u User
 	err := db.QueryRow(
-		`SELECT id, username, displayname, COALESCE(email, ''), created_at FROM users WHERE id = ?`, id,
-	).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.CreatedAt)
+		`SELECT id, username, displayname, COALESCE(color, ''), COALESCE(email, ''), created_at FROM users WHERE id = ?`, id,
+	).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Color, &u.Email, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+func normalizeColor(color string) (string, bool) {
+	color = strings.TrimSpace(strings.ToLower(color))
+	if color == "" {
+		return "", false
+	}
+	if len(color) != 7 || color[0] != '#' {
+		return "", false
+	}
+	if _, err := strconv.ParseUint(color[1:], 16, 32); err != nil {
+		return "", false
+	}
+	return color, true
+}
+
+func isPaletteColor(color string) bool {
+	for _, p := range userColorPalette {
+		if color == p {
+			return true
+		}
+	}
+	return false
+}
+
+func getUsedUserColors() (map[string]struct{}, error) {
+	rows, err := db.Query(`SELECT color FROM users WHERE color IS NOT NULL AND color != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	used := make(map[string]struct{})
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		if normalized, ok := normalizeColor(c); ok {
+			used[normalized] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return used, nil
+}
+
+func pickRandomColor(colors []string) (string, error) {
+	if len(colors) == 0 {
+		return "", fmt.Errorf("keine farben verfügbar")
+	}
+	max := big.NewInt(int64(len(colors)))
+	i, err := rand.Int(rand.Reader, max)
+	if err != nil {
+		return "", err
+	}
+	return colors[int(i.Int64())], nil
+}
+
+func parseColor(color string) (int, int, int, bool) {
+	if _, ok := normalizeColor(color); !ok {
+		return 0, 0, 0, false
+	}
+	r, errR := strconv.ParseInt(color[1:3], 16, 64)
+	g, errG := strconv.ParseInt(color[3:5], 16, 64)
+	b, errB := strconv.ParseInt(color[5:7], 16, 64)
+	if errR != nil || errG != nil || errB != nil {
+		return 0, 0, 0, false
+	}
+	return int(r), int(g), int(b), true
+}
+
+func colorDistanceSq(a, b string) int {
+	ar, ag, ab, okA := parseColor(a)
+	br, bg, bb, okB := parseColor(b)
+	if !okA || !okB {
+		return 0
+	}
+	dr := ar - br
+	dg := ag - bg
+	db := ab - bb
+	return dr*dr + dg*dg + db*db
+}
+
+func generateDistinctColor(used map[string]struct{}) (string, error) {
+	for attempt := 0; attempt < 800; attempt++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(1<<24))
+		if err != nil {
+			return "", err
+		}
+		candidate := fmt.Sprintf("#%06x", n.Int64())
+		if _, exists := used[candidate]; exists {
+			continue
+		}
+		minDist := math.MaxInt
+		for c := range used {
+			d := colorDistanceSq(candidate, c)
+			if d < minDist {
+				minDist = d
+			}
+		}
+		if len(used) == 0 || minDist >= colorDistanceThresholdSq {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("konnte keine ausreichend unterschiedliche farbe erzeugen")
+}
+
+func pickAutomaticUserColor(used map[string]struct{}) (string, error) {
+	availablePalette := make([]string, 0, len(userColorPalette))
+	for _, p := range userColorPalette {
+		if _, exists := used[p]; !exists {
+			availablePalette = append(availablePalette, p)
+		}
+	}
+	if len(availablePalette) > 0 {
+		return pickRandomColor(availablePalette)
+	}
+	return generateDistinctColor(used)
+}
+
+func assignUserColor(preferredColor string) (string, error) {
+	used, err := getUsedUserColors()
+	if err != nil {
+		return "", err
+	}
+
+	if preferredColor != "" {
+		normalized, ok := normalizeColor(preferredColor)
+		if !ok || !isPaletteColor(normalized) {
+			return "", ErrColorInvalid
+		}
+		if _, exists := used[normalized]; exists {
+			return "", ErrColorUnavailable
+		}
+		return normalized, nil
+	}
+
+	return pickAutomaticUserColor(used)
+}
+
+func backfillMissingUserColors() error {
+	rows, err := db.Query(`SELECT id, COALESCE(color, '') AS color FROM users ORDER BY created_at, id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	type userRow struct {
+		id    int
+		color string
+	}
+	all := []userRow{}
+	used := make(map[string]struct{})
+	for rows.Next() {
+		var u userRow
+		if err := rows.Scan(&u.id, &u.color); err != nil {
+			return err
+		}
+		if c, ok := normalizeColor(u.color); ok {
+			used[c] = struct{}{}
+			u.color = c
+		} else {
+			u.color = ""
+		}
+		all = append(all, u)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, u := range all {
+		if u.color != "" {
+			continue
+		}
+		color, err := pickAutomaticUserColor(used)
+		if err != nil {
+			return err
+		}
+		if _, err := db.Exec(`UPDATE users SET color = ? WHERE id = ?`, color, u.id); err != nil {
+			return err
+		}
+		used[color] = struct{}{}
+	}
+
+	return nil
+}
+
+func getRegistrationColorPalette() ([]ColorOption, error) {
+	used, err := getUsedUserColors()
+	if err != nil {
+		return nil, err
+	}
+	result := make([]ColorOption, 0, len(userColorPalette))
+	for _, c := range userColorPalette {
+		_, exists := used[c]
+		result = append(result, ColorOption{
+			Hex:       c,
+			Available: !exists,
+		})
+	}
+	return result, nil
 }
 
 func updateUserEmail(userID int, email string) error {
@@ -684,13 +921,13 @@ func getSchoolYearByName(name string) (SchoolYear, bool) {
 // getInsightsForPeriod gibt Fahrt-Statistiken für einen Zeitraum zurück
 func getInsightsForPeriod(startDate, endDate time.Time) ([]InsightRow, error) {
 	rows, err := db.Query(`
-		SELECT u.id, u.displayname, COUNT(s.id) AS drive_count
+		SELECT u.id, u.displayname, COALESCE(u.color, ''), COUNT(s.id) AS drive_count
 		FROM users u
 		LEFT JOIN signups s ON s.user_id = u.id
 			AND s.driving_date_id IN (
 				SELECT id FROM driving_dates WHERE drive_date >= ? AND drive_date <= ?
 			)
-		GROUP BY u.id, u.displayname
+		GROUP BY u.id, u.displayname, u.color
 		ORDER BY drive_count DESC, u.displayname ASC
 	`, startDate.Format("2006-01-02"), endDate.Format("2006-01-02"))
 	if err != nil {
@@ -701,7 +938,7 @@ func getInsightsForPeriod(startDate, endDate time.Time) ([]InsightRow, error) {
 	var insights []InsightRow
 	for rows.Next() {
 		var r InsightRow
-		if err := rows.Scan(&r.UserID, &r.DisplayName, &r.DriveCount); err != nil {
+		if err := rows.Scan(&r.UserID, &r.DisplayName, &r.Color, &r.DriveCount); err != nil {
 			return nil, err
 		}
 		insights = append(insights, r)
@@ -824,7 +1061,7 @@ func getChatMessages(limit int) ([]ChatMessage, error) {
 		limit = 50
 	}
 	rows, err := db.Query(`
-		SELECT m.id, m.user_id, u.displayname, m.message, m.created_at
+		SELECT m.id, m.user_id, u.displayname, COALESCE(u.color, ''), m.message, m.created_at
 		FROM messages m
 		JOIN users u ON u.id = m.user_id
 		ORDER BY m.created_at DESC
@@ -838,7 +1075,7 @@ func getChatMessages(limit int) ([]ChatMessage, error) {
 	var messages []ChatMessage
 	for rows.Next() {
 		var msg ChatMessage
-		if err := rows.Scan(&msg.ID, &msg.UserID, &msg.DisplayName, &msg.Message, &msg.CreatedAt); err != nil {
+		if err := rows.Scan(&msg.ID, &msg.UserID, &msg.DisplayName, &msg.Color, &msg.Message, &msg.CreatedAt); err != nil {
 			return nil, err
 		}
 		messages = append(messages, msg)
@@ -861,11 +1098,11 @@ func addChatMessage(userID int, message string) (*ChatMessage, error) {
 	}
 	var msg ChatMessage
 	err = db.QueryRow(`
-		SELECT m.id, m.user_id, u.displayname, m.message, m.created_at
+		SELECT m.id, m.user_id, u.displayname, COALESCE(u.color, ''), m.message, m.created_at
 		FROM messages m
 		JOIN users u ON u.id = m.user_id
 		WHERE m.id = ?
-	`, id).Scan(&msg.ID, &msg.UserID, &msg.DisplayName, &msg.Message, &msg.CreatedAt)
+	`, id).Scan(&msg.ID, &msg.UserID, &msg.DisplayName, &msg.Color, &msg.Message, &msg.CreatedAt)
 	if err != nil {
 		return nil, err
 	}

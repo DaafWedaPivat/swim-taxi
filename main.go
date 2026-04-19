@@ -26,6 +26,7 @@ func main() {
 
 	// Auth-Endpunkte (keine Authentifizierung erforderlich)
 	mux.HandleFunc("/api/register", handleRegister)
+	mux.HandleFunc("/api/colors", handleColorPalette)
 	mux.HandleFunc("/api/login", handleLogin)
 	mux.HandleFunc("/api/logout", handleLogout)
 

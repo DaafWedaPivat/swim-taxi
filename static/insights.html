@@ -72,6 +72,10 @@
     let currentSchoolYear = '';
     let rankingChart = null;
 
+    function getSafeUserColor(color, fallback = '#2563eb') {
+      return /^#[0-9a-fA-F]{6}$/.test(color || '') ? color : fallback;
+    }
+
     async function init() {
       const user = await fetchCurrentUser();
       if (!user) return;
@@ -79,24 +83,6 @@
       document.getElementById('navUserName').textContent = user.displayname;
       await loadInsights();
       await loadHistoricalSchoolYears();
-    }
-
-    /**
-     * Generiert ein Farbschema für das Pie-Chart
-     * Der aktuelle User bekommt eine kontrastreichere Farbe
-     */
-    function generateChartColors(data, currentUserIndex) {
-      const colors = [
-        '#2563eb', '#dc2626', '#16a34a', '#ea580c', '#7c3aed',
-        '#0891b2', '#d97706', '#059669', '#6366f1', '#c084fc'
-      ];
-      
-      return data.map((_, index) => {
-        if (index === currentUserIndex) {
-          return '#2563eb'; // Primärfarbe für aktuellen User
-        }
-        return colors[(index - 1) % colors.length];
-      });
     }
 
     /**
@@ -123,11 +109,10 @@
       let chartColors = [];
 
       // Große Segmente hinzufügen
-      largeSegments.forEach((row, idx) => {
+      largeSegments.forEach((row) => {
         chartLabels.push(`${escapeHTML(row.displayname)} (${row.drive_count})`);
         chartData.push(row.drive_count);
-        const isCurrentUser = row.user_id === currentUserID;
-        chartColors.push(isCurrentUser ? '#2563eb' : ['#dc2626', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#d97706', '#059669', '#6366f1', '#c084fc'][idx % 9]);
+        chartColors.push(getSafeUserColor(row.color));
       });
 
       // Kleine Segmente als "Andere" zusammenfassen
@@ -197,10 +182,10 @@
       legendEl.innerHTML = '';
 
       // Große Segmente in der Legend
-      largeSegments.forEach((row, idx) => {
+      largeSegments.forEach((row) => {
         const percentage = ((row.drive_count / totalDrives) * 100).toFixed(1);
         const isCurrentUser = row.user_id === currentUserID;
-        const color = isCurrentUser ? '#2563eb' : ['#dc2626', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#d97706', '#059669', '#6366f1', '#c084fc'][idx % 9];
+        const color = getSafeUserColor(row.color);
         
         const item = document.createElement('div');
         item.className = `legend-item ${isCurrentUser ? 'legend-item-me' : ''}`;
@@ -252,10 +237,11 @@
         detailsDiv.className = 'others-details hidden';
         smallSegments.forEach(row => {
           const percentage = ((row.drive_count / totalDrives) * 100).toFixed(1);
+          const color = getSafeUserColor(row.color, '#9ca3af');
           const detailItem = document.createElement('div');
           detailItem.className = 'legend-item legend-item-sub';
           detailItem.innerHTML = `
-            <div class="legend-color" style="background-color: #e5e7eb; opacity: 0.6"></div>
+            <div class="legend-color" style="background-color: ${color}; opacity: 0.65"></div>
             <div class="legend-text">
               <span class="legend-name">${escapeHTML(row.displayname)}</span>
               <span class="legend-stats">${row.drive_count} Fahrten (${percentage}%)</span>
